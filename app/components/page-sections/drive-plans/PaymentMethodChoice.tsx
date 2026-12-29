@@ -212,7 +212,7 @@ const PaymentMethodChoice: FC<{
           ? creditsShort
             ? "Not enough in your account balance for this plan. Top up, or pay by card."
             : "Charged from your account balance."
-          : "Checkout opens on Stripe and brings you back here. Your card is kept for renewals."}
+          : "Checkout opens in your browser. Your card is kept for renewals."}
       </p>
     </div>
   );

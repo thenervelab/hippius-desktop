@@ -920,13 +920,15 @@ describe("ShareFileModal", () => {
     await screen.findByDisplayValue(/tok-rev/);
 
     // Revoke asks first: nothing is revoked until the question is answered.
-    fireEvent.click(screen.getByRole("button", { name: /revoke share/i }));
+    // The footer button and the question's confirm share one wording, and
+    // only one of them is on screen at a time.
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
     expect(screen.getByText("Revoke this link?")).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalledWith("hcfs_revoke_share", expect.anything());
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Keep link" }));
     expect(screen.queryByText("Revoke this link?")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /revoke share/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
     fireEvent.click(screen.getByRole("button", { name: "Revoke link" }));
 
     await waitFor(() => {
@@ -959,7 +961,7 @@ describe("ShareFileModal", () => {
     render(withProvider(<ShareFileModal />, { name: "doc.pdf", actualFileName: "doc.pdf", label: "Drive" }));
     confirmChooser();
     await screen.findByDisplayValue(/tok-auto/);
-    expect(await screen.findByText("Link copied to clipboard")).toHaveAttribute("role", "status");
+    expect(await screen.findByText("Link copied")).toHaveAttribute("role", "status");
     expect(screen.getByRole("button", { name: "Copy link" })).toHaveAttribute("title", "Copied!");
     expect(toast.success).not.toHaveBeenCalled();
   });

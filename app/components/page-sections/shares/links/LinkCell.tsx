@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 
 import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { LINK_COPIED, linkCopiedToast } from "@/components/page-sections/shares/insights/panelLinkMedia";
 import { cn } from "@/lib/utils";
 
 export default function LinkCell({ shareUrl }: { shareUrl: string | null }) {
@@ -15,7 +16,7 @@ export default function LinkCell({ shareUrl }: { shareUrl: string | null }) {
     if (!shareUrl || copied) return;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      toast.success("Link copied to clipboard");
+      toast.success(LINK_COPIED, linkCopiedToast(shareUrl));
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {

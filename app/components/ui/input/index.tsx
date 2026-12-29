@@ -87,10 +87,8 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
                 "min-h-[54px] items-start sm:min-h-[54px] sm:items-center",
               ),
           disabled && "cursor-not-allowed opacity-60",
-          isInvalid &&
-            (compact
-              ? "border-drive-danger focus-within:border-drive-danger"
-              : "border-error-70 shadow-[0px_0px_0px_4px_rgba(235,87,87,0.12)]"),
+          // One invalid look for every size: the Drive danger border.
+          isInvalid && "border-drive-danger focus-within:border-drive-danger",
           wrapperClassName,
         )}
       >

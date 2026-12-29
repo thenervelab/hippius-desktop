@@ -71,11 +71,14 @@ export const NameCellExpander = ({
   onToggle,
   interactive,
   isFolder,
+  name,
 }: {
   expanded: boolean;
   onToggle?: () => void;
   interactive: boolean;
   isFolder: boolean;
+  /** The folder's name, so a screen reader hears which folder opens. */
+  name?: string;
 }) => {
   if (!isFolder) return <span aria-hidden className={SLOT} />;
 
@@ -102,7 +105,7 @@ export const NameCellExpander = ({
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
       )}
       aria-expanded={expanded}
-      aria-label={expanded ? "Collapse folder" : "Expand folder"}
+      aria-label={`${expanded ? "Collapse" : "Expand"} ${name || "folder"}`}
     >
       {icon}
     </button>

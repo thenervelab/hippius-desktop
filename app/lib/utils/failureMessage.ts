@@ -9,7 +9,7 @@ import type { FileFailureKind, FileFailureRecord } from "@/app/lib/types/fileFai
  * `src-tauri/tests/failure_copy_parity.rs`, not by this comment.
  */
 export const UNDECRYPTABLE_MESSAGE =
-  "Can't be decrypted on this device — needs to be re-uploaded or removed.";
+  "Can't be decrypted on this device. Upload it again or remove it.";
 
 /**
  * Copy for a refused row with no reason. Not expected (hcfs always explains a
@@ -53,18 +53,20 @@ function dollars(cents: number): string {
 export function failureMessage(rec: FileFailureRecord): string {
   switch (rec.kind) {
     case "insufficientBalance": {
-      const need =
-        rec.requiredCents != null ? dollars(rec.requiredCents) : "more credits";
+      // Rust always sends both amounts; an older row may lack them, and then
+      // the first sentence stands on its own.
+      if (rec.requiredCents == null) return "Not enough account balance.";
+      const need = dollars(rec.requiredCents);
       const have = rec.balanceCents != null ? dollars(rec.balanceCents) : null;
       return have
-        ? `Insufficient credits — needs ${need}, you have ${have}.`
-        : `Insufficient credits — needs ${need}.`;
+        ? `Not enough account balance. Needs ${need}, you have ${have}.`
+        : `Not enough account balance. Needs ${need}.`;
     }
     case "serverError":
       // Must read identically to Rust's
       // `FileFailureKindPayload::ServerError { status }::display_reason()`.
       if (rec.httpStatus === 429) {
-        return "Too many uploads in progress — will retry.";
+        return "Too many uploads in progress. Retrying soon.";
       }
       if (rec.httpStatus === 402) {
         return QUOTA_DENIED_MESSAGE;
@@ -77,17 +79,17 @@ export function failureMessage(rec: FileFailureRecord): string {
       // `FileFailureKindPayload::Network::display_reason()`. Origin/edge
       // resets stringify like "no wifi" in reqwest — do not send the user
       // to their router.
-      return "Couldn't reach the server — will retry.";
+      return "Couldn't reach the server. Retrying soon.";
     case "changedWhileUploading":
       // Self-resolving: the next cycle rescans and re-uploads. Deliberately
       // says nothing about encryption — the crypto is fine, the file moved.
-      return "File changed while uploading — will retry.";
+      return "File changed while uploading. Retrying soon.";
     case "gone":
       // Must read identically to Rust's
       // `FileFailureKindPayload::Gone::display_reason()`. A local file that
       // left disk between plan and open — not a connection fault, not a
       // missing server object.
-      return "File disappeared before upload — will retry.";
+      return "File disappeared before upload. Retrying soon.";
     case "undecryptable":
       // Must read identically to Rust's `UNDECRYPTABLE_DISPLAY_REASON`.
       // Deliberately NOT "will retry": hcfs quarantines the file after two
@@ -113,7 +115,7 @@ export function failureMessage(rec: FileFailureRecord): string {
       // as the bare "Too many active upload sessions" sentence.
       const message = rec.message?.trim();
       if (message?.includes("Too many active upload sessions")) {
-        return "Too many uploads in progress — will retry.";
+        return "Too many uploads in progress. Retrying soon.";
       }
       return message || "Sync failed. Please try again.";
     }

@@ -128,7 +128,7 @@ function UnderlineTabs<K extends string>({
                 // The underline, drawn over the row's rule.
                 "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full",
                 on
-                  ? "font-medium text-drive-accent after:bg-drive-accent"
+                  ? "font-medium text-drive-accent-link after:bg-drive-accent"
                   : "text-drive-text-muted after:bg-transparent hover:text-drive-text",
               )}
             >
@@ -145,7 +145,7 @@ function UnderlineTabs<K extends string>({
                   className={cn(
                     COUNT_CLASS,
                     on
-                      ? "bg-drive-accent-soft text-drive-accent"
+                      ? "bg-drive-accent-soft text-drive-accent-link"
                       : "bg-drive-muted text-drive-text-muted",
                   )}
                 >

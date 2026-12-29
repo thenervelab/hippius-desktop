@@ -55,7 +55,11 @@ const OnboardingLeftPanel = ({
               </p>
             ))}
             <h1 className="text-title text-drive-text">{screen.heading}</h1>
-            <p className="text-body-02 text-drive-text-muted">{screen.subtitle}</p>
+            <p className="text-body-02 text-drive-text-muted">
+              {facts.isAccessKeyAccount && screen.accessKeySubtitle
+                ? screen.accessKeySubtitle
+                : screen.subtitle}
+            </p>
           </div>
 
           {/* The saved screenshot shortcut, drawn as the user's own keys */}

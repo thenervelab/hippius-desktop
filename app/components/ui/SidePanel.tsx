@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import * as Dialog from "@radix-ui/react-dialog";
 
 import { useBreakpoint } from "@/app/lib/hooks";
@@ -58,6 +58,9 @@ export function SidePanel({
   const { isDesktop, isLargeDesktop } = useBreakpoint();
   const inline = isDesktop || isLargeDesktop;
   const sized = usePanelWidth(width, inline ? resizable : undefined);
+  // Its width is not a transform, so MotionConfig's reduced motion leaves it
+  // animating: with Reduce Motion on, the panel is simply there.
+  const reduceMotion = useReducedMotion();
   // What opened the panel, so closing can put focus back on it.
   const opener = useRef<HTMLElement | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -84,7 +87,7 @@ export function SidePanel({
             // `-ml-1` takes back `<main>`'s 4px right margin, so the panel's
             // left edge, and the resize line drawn on it, sit exactly on the
             // edge of the content column rather than 4px past it.
-            transition={sized.dragging ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            transition={sized.dragging || reduceMotion ? { duration: 0 } : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             className="relative -ml-1 h-full shrink-0 overflow-hidden"
           >
             {resizable && <ResizeHandle sized={sized} label={label} />}

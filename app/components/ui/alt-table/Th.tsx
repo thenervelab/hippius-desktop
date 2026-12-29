@@ -74,7 +74,7 @@ export function Th<TData, TValue>(props: ThProps<TData, TValue>) {
       }
       className={cn(
         "font-semibold text-xs px-2.5 border-x first:border-l-transparent last:border-r-transparent border-b py-3 text-grey-70 relative",
-        canSort && "cursor-pointer hover:bg-gray-50/30",
+        canSort && "cursor-pointer hover:bg-drive-row-active",
         headerClassName,
         className,
         // Active sort styles applied LAST so they win over caller-supplied

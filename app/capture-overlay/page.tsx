@@ -629,7 +629,6 @@ export default function CaptureOverlayPage() {
       mode={context.mode}
       cameraOnly={cameraOnly}
       options={context.options}
-      destination={context.destination}
       recordingAvailable={context.recordingAvailable}
       recordingNote={disabledRecordingNote(context)}
       microphoneAvailable={context.microphoneAvailable}

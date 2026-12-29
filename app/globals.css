@@ -19,10 +19,12 @@ html {
   font-size: 16px;
 }
 
-/* Reduce motion: the app's pulses, entrances and slides end where they would
-   anyway, at once. Spinners and the indeterminate bar keep moving: they are
-   how the app says it is still working. Some views already stop their own
-   (`motion-reduce:animate-none`); this covers the rest. */
+/* Reduce motion: the app's pulses, entrances, slides and fades end where they
+   would anyway, at once, CSS transitions included. Spinners and the
+   indeterminate bar keep moving: they are how the app says it is still
+   working. Some views already stop their own (`motion-reduce:animate-none`);
+   this covers the rest. Framer Motion ignores CSS: its components read
+   `useReducedMotion()` themselves. */
 @media (prefers-reduced-motion: reduce) {
   *:not(.animate-spin):not(.animate-indeterminate-sweep),
   *::before,
@@ -30,6 +32,8 @@ html {
     animation-duration: 1ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    transition-delay: 0s !important;
   }
 }
 
@@ -733,6 +737,18 @@ input[type="password"]::-ms-clear {
 /* Room for the close button, on a toast that has one. */
 [data-sonner-toast]:has([data-close-button]) [data-content] {
   padding-right: 2rem !important;
+}
+
+/* Toasts centre on the content column, not the whole window, so they sit
+   under the page rather than half over the sidebar. `MainColumn` sets
+   --app-content-left to the sidebar's width while the shell is mounted; on
+   pages without a sidebar it is unset and this is Sonner's own 50%. `html`
+   outranks Sonner's rule, whose stylesheet lands after this one. Phone
+   widths keep Sonner's inset layout. */
+@media (min-width: 601px) {
+  html [data-sonner-toaster][data-x-position="center"] {
+    left: calc(50% + var(--app-content-left, 0px) / 2);
+  }
 }
 
 /* Pixel grid loader (plan flow dialogs): each cell breathes between its dim

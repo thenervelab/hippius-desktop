@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useAtomValue } from "jotai";
 import { LoginForm } from "@/app/components/auth/LoginForm";
@@ -11,7 +11,6 @@ import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { syncRequiresReauthAtom } from "@/app/lib/global-atoms/unpinAtoms";
 
 export default function LoginPage() {
-  const [hideHeader, setHideHeader] = useState(false);
   const { isAuthenticated } = useWalletAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -38,8 +37,8 @@ export default function LoginPage() {
 
   return (
     <div className={`fixed inset-0 ${AUTH_BACKDROP_CLASS}`}>
-      <AuthLayout hideHeader={hideHeader}>
-        <LoginForm onHideHeaderChange={setHideHeader} />
+      <AuthLayout>
+        <LoginForm />
       </AuthLayout>
       {/* Why the account was signed out, when another device unlinked this
           computer (`this_device_unlinked`). Renders nothing otherwise. */}

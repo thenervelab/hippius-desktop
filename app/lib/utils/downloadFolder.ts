@@ -4,6 +4,7 @@ import { join } from "@tauri-apps/api/path";
 import { save } from "@tauri-apps/plugin-dialog";
 import { toast } from "sonner";
 import { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
+import { downloadedToastOptions } from "@/app/lib/utils/downloadToast";
 
 interface FilePathInfo {
   sync_path: string;
@@ -51,14 +52,17 @@ export async function pickFolderZipSavePath(
   return outputZipPath ?? null;
 }
 
-/** Pack IPC + toasts. Assumes a dest path is already chosen. */
+/** Pack IPC + toasts. Assumes a dest path is already chosen.
+ *
+ *  One toast from start to end: a loading toast while the zip is packed,
+ *  replaced in place by the result, so no progress toast can outlive it. */
 export async function exportFolderZipToPath({
   folderName,
   polkadotAddress,
   file,
   outputZipPath,
 }: DownloadFolderOptions & { outputZipPath: string }) {
-  const toastId = toast.info("Downloading folder...", { duration: Infinity });
+  const toastId = toast.loading(`Downloading ${folderName}`);
 
   try {
     const info = await invoke<FilePathInfo>("resolve_file_info", {
@@ -74,14 +78,15 @@ export async function exportFolderZipToPath({
       outputZipPath,
     });
 
-    toast.dismiss(toastId);
-    toast.success("Folder downloaded successfully!");
+    toast.success(
+      `Downloaded ${folderName}`,
+      downloadedToastOptions(outputZipPath, toastId),
+    );
     return { success: true };
   } catch (error) {
-    toast.dismiss(toastId);
     console.error("Folder download failed:", error);
     const message = errorMessage(error);
-    toast.error(`Failed to download folder: ${message}`);
+    toast.error(`Failed to download folder: ${message}`, { id: toastId });
     return {
       success: false,
       error: "DOWNLOAD_FAILED",

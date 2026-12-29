@@ -14,13 +14,13 @@ describe("walletLoginErrorText", () => {
   });
 
   it("does not match a refused challenge on its text alone", () => {
-    expect(walletLoginErrorText({ kind: "Other", message: REFUSED_COPY })).toMatch(/^Invalid access key/);
-    expect(walletLoginErrorText(REFUSED_COPY)).toMatch(/^Invalid access key/);
+    expect(walletLoginErrorText({ kind: "Other", message: REFUSED_COPY })).toMatch(/^That access key didn't work/);
+    expect(walletLoginErrorText(REFUSED_COPY)).toMatch(/^That access key didn't work/);
   });
 
   it("keeps the generic text for any other login failure", () => {
     const generic = walletLoginErrorText({ kind: "Other", message: "Authentication failed (HTTP 401). Please try again." });
-    expect(generic).toMatch(/^Invalid access key/);
+    expect(generic).toMatch(/^That access key didn't work/);
     expect(walletLoginErrorText({ kind: "Other", message: "Invalid BIP-39 mnemonic: bad word" })).toBe(generic);
     expect(walletLoginErrorText({ kind: "Auth", message: "Authentication error: Something else" })).toBe(generic);
   });

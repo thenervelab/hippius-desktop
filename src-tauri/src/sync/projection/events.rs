@@ -606,7 +606,7 @@ mod tests {
             balance_cents: 12,
             required_cents: 100,
         };
-        assert_eq!(kind.display_reason(), "Insufficient credits — needs $1.00, you have $0.12.");
+        assert_eq!(kind.display_reason(), "Not enough account balance. Needs $1.00, you have $0.12.");
     }
 
     /// `QuotaDenied` arrived with the hcfs bump to e66b58f, alongside
@@ -671,7 +671,7 @@ mod tests {
         );
 
         let reason = payload.display_reason();
-        assert_eq!(reason, "Can't be decrypted on this device — needs to be re-uploaded or removed.",);
+        assert_eq!(reason, "Can't be decrypted on this device. Upload it again or remove it.",);
         assert!(
             !reason.contains("retry") && !reason.contains("try again"),
             "this failure does NOT resolve itself — promising a retry sends \
@@ -1845,7 +1845,7 @@ pub const CHANGED_WHILE_UPLOADING_MARKER: &str = "Encryption error: File was mod
 /// User-facing copy for a transport failure. The next cycle retries from
 /// cached chunks — do not blame the user's connection. Origin/edge resets
 /// stringify identically to "no wifi" in reqwest (report 2026-08-26).
-const NETWORK_DISPLAY_REASON: &str = "Couldn't reach the server — will retry.";
+const NETWORK_DISPLAY_REASON: &str = "Couldn't reach the server. Retrying soon.";
 
 /// Substring hcfs-client used to emit for a session-create 429
 /// (`create_upload_session` mapped TOO_MANY_REQUESTS to this bare sentence
@@ -1857,7 +1857,7 @@ pub const SESSION_LIMIT_MARKER: &str = "Too many active upload sessions";
 /// User-facing copy for a session-cap 429. Next cycle retries; in-flight
 /// sessions keep making progress. Authored here so the snapshot string and
 /// the persisted-row `failureMessage()` stay word-aligned.
-const SESSION_LIMIT_DISPLAY_REASON: &str = "Too many uploads in progress — will retry.";
+const SESSION_LIMIT_DISPLAY_REASON: &str = "Too many uploads in progress. Retrying soon.";
 
 /// User-facing copy for HTTP 402 / `QuotaDenied` (storage full or no plan
 /// entitlement — not the typed credits `InsufficientBalance` path).
@@ -1869,7 +1869,7 @@ const QUOTA_DENIED_DISPLAY_REASON: &str = "Storage full. Upgrade your plan or fr
 
 /// User-facing copy for a local file that vanished between plan and open.
 /// The next cycle's plan will not include it. Do not blame the connection.
-const GONE_DISPLAY_REASON: &str = "File disappeared before upload — will retry.";
+const GONE_DISPLAY_REASON: &str = "File disappeared before upload. Retrying soon.";
 
 /// User-facing copy for a ciphertext this device's key cannot open.
 ///
@@ -1877,7 +1877,7 @@ const GONE_DISPLAY_REASON: &str = "File disappeared before upload — will retry
 /// two failed attempts on the same revision and stops fetching it, so the
 /// retry copy every other reason uses would promise something that will
 /// never happen. Must stay word-identical to the FE's `undecryptable` case.
-const UNDECRYPTABLE_DISPLAY_REASON: &str = "Can't be decrypted on this device — needs to be re-uploaded or removed.";
+const UNDECRYPTABLE_DISPLAY_REASON: &str = "Can't be decrypted on this device. Upload it again or remove it.";
 
 /// Shown for a refusal whose upstream reason is blank. Never expected (hcfs
 /// always explains a refusal), but a row must not render an empty reason.
@@ -2168,12 +2168,12 @@ impl FileFailureKindPayload {
 
     pub fn display_reason(&self) -> String {
         match self {
-            Self::ChangedWhileUploading => "File changed while uploading — will retry.".to_string(),
+            Self::ChangedWhileUploading => "File changed while uploading. Retrying soon.".to_string(),
             Self::InsufficientBalance {
                 balance_cents,
                 required_cents,
             } => format!(
-                "Insufficient credits — needs {}, you have {}.",
+                "Not enough account balance. Needs {}, you have {}.",
                 dollars(*required_cents),
                 dollars(*balance_cents),
             ),

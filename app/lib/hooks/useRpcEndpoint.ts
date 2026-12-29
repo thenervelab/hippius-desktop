@@ -70,13 +70,13 @@ export function useRpcEndpoint() {
     setSaving(true);
     try {
       await invoke("update_wss_endpoint_command", { endpoint });
-      toast.success("RPC endpoint updated successfully", {
-        description: "Application will restart now to apply changes...",
+      toast.success("RPC endpoint saved", {
+        description: "Hippius Drive restarts to use it.",
       });
       setTimeout(() => void relaunch(), 2000);
       return true;
     } catch (err) {
-      toast.error("Failed to update RPC endpoint");
+      toast.error("Couldn't save the RPC endpoint. Try again.");
       console.error("Update failed:", err);
       setSaving(false);
       return false;

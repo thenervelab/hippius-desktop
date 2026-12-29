@@ -147,7 +147,7 @@ const SignupBranch: React.FC<{
       layer="gate"
       header="center"
       title="Protect your account"
-      subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
+      subtitle="Set an unlock password to open your files on other computers and on the web."
       icon={<Icons.ShieldTick />}
       onOpenAutoFocus={focusDialogCard}
     >

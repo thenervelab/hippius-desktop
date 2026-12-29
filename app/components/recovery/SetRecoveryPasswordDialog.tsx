@@ -71,7 +71,7 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
       onClose={handleClose}
       layer="gate"
       title="Protect your account"
-      subtitle="Set an unlock password to open your files on other computers and in Hippius Console."
+      subtitle="Set an unlock password to open your files on other computers and on the web."
       onOpenAutoFocus={focusDialogCard}
       footer={
         <Button

@@ -2,19 +2,19 @@
 
 import { FC, useState } from "react";
 import cn from "@/app/lib/utils/cn";
-import Command from "../ui/icons/Command";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
+import { modKeyHint } from "@/app/lib/utils/shortcutHint";
 
 /**
- * The "open search" keyboard hint. macOS shows the ⌘ glyph (the only place it
- * reads naturally); Windows/Linux show a "Ctrl" label instead. Both the
- * sidebar trigger and the open palette's input render this, so the hint stays
- * consistent across surfaces.
+ * The "open search" keyboard hint: "⌘F" on a Mac, "Ctrl+F" on Windows and
+ * Linux, written as every menu and tooltip writes a shortcut
+ * (`modKeyHint`). The top bar's field, the open palette and the Settings
+ * search show it.
  *
  * Platform detection runs once, synchronously, via a lazy `useState` so the
- * correct hint paints on first render (no async flash) — matching the
- * title-bar components' approach. It is presentation-only: the ⌘/Ctrl
- * shortcut handlers accept both modifiers regardless of what we show.
+ * correct hint paints on first render (no async flash). It is
+ * presentation-only: the shortcut handlers accept both modifiers whatever
+ * is shown.
  */
 const SearchShortcutHint: FC<{ className?: string; /** The key after the modifier: F opens file search, K settings search. */ letter?: string }> = ({
   className,
@@ -24,17 +24,13 @@ const SearchShortcutHint: FC<{ className?: string; /** The key after the modifie
 
   return (
     <span
+      aria-hidden
       className={cn(
-        "flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-drive-text/30",
+        "flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium text-drive-text/30",
         className,
       )}
     >
-      {isMac ? (
-        <Command className="size-3.5" strokeWidth={1.5} />
-      ) : (
-        <span>Ctrl</span>
-      )}
-      <span>{letter}</span>
+      {modKeyHint(letter, isMac)}
     </span>
   );
 };

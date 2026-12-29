@@ -8,14 +8,12 @@ import {
   Download,
   Eye,
   Folder,
-  FolderInput,
   FolderOpen,
   FolderSymlink,
   Link2,
   MonitorDown,
   Pencil,
   Trash2,
-  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -25,11 +23,8 @@ import {
   type ActionItem,
 } from "@/app/components/ui/alt-table/TableActionMenu";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
-import { FOLDER_ROLES_ENABLED, SHARED_DRIVES_ENABLED } from "@/app/lib/featureFlags";
 import { renameModalFileAtom } from "@/app/lib/global-atoms/renameAtoms";
 import {
-  shareDialogAtom,
-  shareDriveModalAtom,
   driveTrashEnabledAtom,
   folderShareFeatureEnabledAtom,
   memberFolderSharesEnabledAtom,
@@ -37,25 +32,16 @@ import {
   shareModalFileAtom,
 } from "@/app/lib/global-atoms/sharesAtoms";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
-import { useOwnedFolderSharing } from "@/app/lib/hooks/useOwnedFolderSharing";
 import {
-  useFolderShareInviteOffered,
-  useManageableMemberDriveLabels,
   useMemberDriveLabels,
   useWritableMemberDriveLabels,
 } from "@/app/lib/hooks/useSharedDriveRoles";
-import { folderSharingKey } from "@/app/lib/shared-drives/folderRowSharing";
 import { canStar } from "@/app/lib/starred/starState";
 import { starMenuItem } from "@/app/lib/starred/starMenu";
 import { rowLabels, useStars } from "@/app/lib/starred/useStars";
-import { offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
+import { DELETE_AFTER_UPLOAD_HINT, offersDeleteOnRow } from "@/app/lib/trash/deleteMode";
 import { isCloudOnlyRow } from "@/app/lib/utils/cloudOnly";
 import { isPreviewableFileName } from "@/app/lib/utils/filePreviewType";
-import {
-  canShareFolderGrant,
-  folderGrantPathPrefix,
-  FOLDER_GRANT_DISABLED_TOOLTIP,
-} from "@/app/lib/utils/folderGrantGating";
 import {
   canShareFolder,
   offersShareAction,
@@ -84,6 +70,7 @@ import { useDriveMove } from "../move/DriveMoveProvider";
 import { useFileInsightsItem } from "../useCaptureInsightsItem";
 import { useCopyLinkItem } from "../useCopyExistingLink";
 import { failedRowMenuItem } from "./failedRowMenu";
+import { useFolderAccessItems } from "../folderAccessItems";
 
 /**
  * Builds a row's three-dots menu, for the table's own rows and the ones in
@@ -127,9 +114,6 @@ export function useRowMenu({
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   const folderSharesEnabled = useAtomValue(folderShareFeatureEnabledAtom);
-  // "Share folder" is live: always behind the folder-roles flag, else once
-  // the server advertises folder grants.
-  const folderGrantsEnabled = useFolderShareInviteOffered();
   // Which of this listing's rows sit in a drive shared WITH this account.
   const memberDriveLabels = useMemberDriveLabels();
   // "Edit image" is the screenshot editor: offered where capture is.
@@ -138,19 +122,9 @@ export function useRowMenu({
   // Editor or Manager, on a server that takes `owner_ss58` (hcfs #458).
   const memberFolderShares = useAtomValue(memberFolderSharesEnabledAtom);
   const writableMemberDriveLabels = useWritableMemberDriveLabels();
-  // With folder roles on: drives somebody else owns where this account is a
-  // Manager, so it may share a folder there too. Never a granted folder:
-  // Manager is not a folder role.
-  const folderRolesEnabled = FOLDER_ROLES_ENABLED;
-  const manageableMemberDriveLabels = useManageableMemberDriveLabels();
-  const manageableLabels = folderRolesEnabled
-    ? manageableMemberDriveLabels
-    : undefined;
   const setShareModalFile = useSetAtom(shareModalFileAtom);
   const fileInsightsItem = useFileInsightsItem();
   const copyLinkItem = useCopyLinkItem();
-  const setInviteDialogTarget = useSetAtom(shareDialogAtom);
-  const setManageAccessTarget = useSetAtom(shareDriveModalAtom);
   // The folders of this listing's drive shared on their own, for the
   // folder rows' "Manage access" item. One drive per listing, so the first
   // folder's label names it; the hook asks nothing for a member drive.
@@ -158,7 +132,7 @@ export function useRowMenu({
     () => allFiles.find((f) => f.isFolder)?.label ?? null,
     [allFiles],
   );
-  const sharedFolders = useOwnedFolderSharing(listingDriveLabel);
+  const folderAccessItems = useFolderAccessItems(listingDriveLabel);
   const setRenameModalFile = useSetAtom(renameModalFileAtom);
   const { getParam } = useUrlParams();
   const driveRoute = useDriveRoute();
@@ -350,86 +324,12 @@ export function useRowMenu({
             file,
             shareTargetFor(file, parentSubFolderPath ?? normalizedSubfolderPath).relativePath,
           ),
-          ...(SHARED_DRIVES_ENABLED &&
-          file.isFolder &&
-          (!isMemberDriveLabel(file.label, memberDriveLabels) ||
-            Boolean(file.label && manageableLabels?.has(file.label)))
-            ? [
-                {
-                  icon: <FolderInput className="size-4" />,
-                  itemTitle: "Share folder",
-                  onItemClick: () => {
-                    if (
-                      !canShareFolderGrant(
-                        file,
-                        folderGrantsEnabled,
-                        memberDriveLabels,
-                        manageableLabels,
-                      )
-                    ) {
-                      return;
-                    }
-                    if (!file.label) return;
-                    const pathPrefix = folderGrantPathPrefix(
-                      file,
-                      parentSubFolderPath ?? normalizedSubfolderPath ?? "",
-                    );
-                    if (!pathPrefix) return;
-                    setInviteDialogTarget({
-                      label: file.label,
-                      folderName: file.name,
-                      pathPrefix,
-                    });
-                  },
-                  disabled:
-                    itemDeleting ||
-                    !canShareFolderGrant(
-                      file,
-                      folderGrantsEnabled,
-                      memberDriveLabels,
-                      manageableLabels,
-                    ),
-                  tooltip:
-                    !itemDeleting &&
-                    !canShareFolderGrant(
-                      file,
-                      folderGrantsEnabled,
-                      memberDriveLabels,
-                      manageableLabels,
-                    )
-                      ? FOLDER_GRANT_DISABLED_TOOLTIP
-                      : undefined,
-                },
-              ]
-            : []),
-          // "Manage access" on a folder shared on its own: the same panel its
-          // row mark opens, scoped to the folder. Only where the mark is.
-          ...(() => {
-            if (!SHARED_DRIVES_ENABLED || !file.isFolder || !file.label) return [];
-            const pathPrefix = folderSharingKey(
-              folderGrantPathPrefix(
-                file,
-                parentSubFolderPath ?? normalizedSubfolderPath ?? "",
-              ),
-            );
-            if (file.label !== listingDriveLabel || !sharedFolders.has(pathPrefix)) {
-              return [];
-            }
-            const label = file.label;
-            return [
-              {
-                icon: <Users className="size-4" />,
-                itemTitle: "Manage access",
-                onItemClick: () =>
-                  setManageAccessTarget({
-                    label,
-                    folderName: file.name,
-                    pathPrefix,
-                  }),
-                disabled: itemDeleting,
-              },
-            ];
-          })(),
+          // Share folder and Manage access, shared with the card and
+          // right-click menus (`folderAccessItems`).
+          ...folderAccessItems(file, {
+            basePath: parentSubFolderPath ?? normalizedSubfolderPath,
+            disabled: itemDeleting,
+          }),
         ],
         [
           ...(starItem ? [starItem] : []),
@@ -582,14 +482,12 @@ export function useRowMenu({
             : [
                 {
                   icon: <Trash2 className="size-4" />,
-                  itemTitle: !file.isAssigned
-                    ? "Delete (Syncing in progress...)"
-                    : itemDeleting
-                      ? "Deleting..."
-                      : deleteMenuLabelFor(file),
+                  itemTitle: itemDeleting && file.isAssigned
+                    ? "Deleting..."
+                    : deleteMenuLabelFor(file),
                   disabled: !file.isAssigned || itemDeleting,
                   tooltip: !file.isAssigned
-                    ? "This file is currently being synced and cannot be deleted yet. Please wait for the sync to complete."
+                    ? DELETE_AFTER_UPLOAD_HINT
                     : itemDeleting
                       ? "This item is already being deleted."
                       : undefined,
@@ -621,21 +519,15 @@ export function useRowMenu({
       polkadotAddress,
       shareEnabled,
       folderSharesEnabled,
-      // Missing before: a folder row's "Share folder" item kept whatever
-      // capability answer the first render saw, so it stayed disabled after
-      // the server confirmed folder grants.
-      folderGrantsEnabled,
       memberDriveLabels,
       imageEditorEnabled,
       memberFolderShares,
       writableMemberDriveLabels,
-      manageableLabels,
       setShareModalFile,
       copyLinkItem,
-      setInviteDialogTarget,
-      setManageAccessTarget,
-      listingDriveLabel,
-      sharedFolders,
+      // Share folder and Manage access: rebuilt when the capability answer
+      // or the drive's shared folders change (`useFolderAccessItems`).
+      folderAccessItems,
       setRenameModalFile,
       driveMove,
       isItemDeleting,

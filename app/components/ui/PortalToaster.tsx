@@ -49,9 +49,10 @@ const TOAST_CLASS_NAMES: NonNullable<ToasterProps["toastOptions"]>["classNames"]
 /** 16px in from the window's edges. */
 const TOASTER_OFFSET = 16;
 
-/** The pill's widest: the toaster column, at most the screen less 32px. */
+/** The pill's widest: the toaster column, at most the content column (the
+ *  window less the sidebar, `--app-content-left`) less 32px. */
 const TOASTER_STYLE = {
-  "--width": "min(560px, calc(100vw - 32px))",
+  "--width": "min(560px, calc(100vw - var(--app-content-left, 0px) - 32px))",
 } as CSSProperties;
 
 /**

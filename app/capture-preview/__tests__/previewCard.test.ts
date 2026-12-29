@@ -197,8 +197,22 @@ describe("wantsProgress", () => {
   });
 });
 
-it("names where the file went", () => {
-  expect(destinationText(card({ state: "uploading" }))).toBe("Work › Captures");
+describe("destinationText", () => {
+  it("names where the file went", () => {
+    expect(destinationText(card({ state: "uploading" }))).toBe("Work › Captures");
+  });
+
+  // The captures folder can be moved: the line follows the card's own path
+  // rather than always adding "Captures".
+  it("follows a chosen folder, however deep", () => {
+    expect(destinationText(card({ state: "uploading" }, { relPath: "Clients/Acme/Shot.png" }))).toBe(
+      "Work › Clients › Acme",
+    );
+  });
+
+  it("names only the drive when captures go to its top level", () => {
+    expect(destinationText(card({ state: "uploading" }, { relPath: "Shot.png" }))).toBe("Work");
+  });
 });
 
 describe("following a synced capture", () => {

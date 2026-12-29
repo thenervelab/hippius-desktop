@@ -67,18 +67,15 @@ const StorageGlyph: FC<{ bytes: number }> = ({ bytes }) => {
   );
 };
 
+/** One plain fact about what the plan gives, beside its icon. */
 const Perk: FC<{
   icon: ReactNode;
   title: string;
-  text: string;
   className?: string;
-}> = ({ icon, title, text, className }) => (
+}> = ({ icon, title, className }) => (
   <div className={cn("flex items-center gap-3 px-4", className)}>
     {icon}
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
-      <p className="text-body-04 text-drive-text-menu">{title}</p>
-      <p className="text-body-04 text-drive-text-stat">{text}</p>
-    </div>
+    <p className="min-w-0 flex-1 text-body-04 text-drive-text-menu">{title}</p>
   </div>
 );
 
@@ -184,8 +181,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
         <Perk
           className="border-b border-drive-border pb-3 pt-3"
           icon={<StorageGlyph bytes={flow.plan.storage_bytes} />}
-          title="More space for what matters"
-          text="Store without worrying about running out of space."
+          title={`${formatPlanStorage(flow.plan.storage_bytes)} of encrypted storage`}
         />
         <Perk
           className="pb-3 pt-3"
@@ -194,8 +190,7 @@ const DrivePlanFlowDialog: FC<DrivePlanFlowDialogProps> = ({
               <FolderSync className="size-4 text-drive-accent-link" />
             </span>
           }
-          title="Access & Sync"
-          text="Securely synced across your devices, files are always available."
+          title="Synced across your devices"
         />
       </div>
     </Dialog>

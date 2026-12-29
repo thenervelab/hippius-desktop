@@ -14,7 +14,6 @@ import UpdateChecker from "@/components/updater/UpdateChecker";
 import TrayNavigationListener from "@/app/components/tray/TrayNavigationListener";
 import DeepLinkListener from "@/app/components/auth/DeepLinkListener";
 import TranslocationGuard from "@/app/components/TranslocationGuard";
-import FinderExtensionGuard from "@/app/components/FinderExtensionGuard";
 import ZoomController from "@/app/components/ZoomController";
 import SettingsShortcut from "@/app/components/SettingsShortcut";
 import { IdleWebviewReload } from "@/app/lib/hooks/useIdleWebviewReload";
@@ -63,7 +62,6 @@ export default function FullAppShell({ children }: { children: React.ReactNode }
              *  not only while the login page is mounted. */}
             <DeepLinkListener />
             <TranslocationGuard />
-            <FinderExtensionGuard />
             <ZoomController />
             <SettingsShortcut />
             <IdleWebviewReload />

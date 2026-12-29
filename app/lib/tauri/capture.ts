@@ -434,7 +434,7 @@ export interface CapturePreviewCard {
   remote: boolean;
   thumbnail?: string;
   status: CapturePreviewStatus;
-  /** `Captures/<fileName>`: the sync engine's row path, to join the percent on. */
+  /** The file's path in the drive (`Captures/<fileName>` by default): the sync engine's row path, to join the percent on. */
   relPath: string;
   link: CaptureLinkState;
   /** Rust's line about the link ("Public link copied"); absent = say nothing. */

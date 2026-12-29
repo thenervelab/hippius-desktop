@@ -8,5 +8,18 @@
  */
 export function sidebarShowsGiftCard(collapsed: boolean, pathname: string | null | undefined): boolean {
   if (collapsed) return false;
-  return !(pathname ?? "").startsWith("/settings");
+  return !isSettings(pathname);
+}
+
+/**
+ * The banner at the top of the page, where the sidebar card is not on
+ * screen. Never in Settings, a place to change things, not to be sold to;
+ * the gift is still in the bell there.
+ */
+export function pageShowsGiftBanner(collapsed: boolean, pathname: string | null | undefined): boolean {
+  return !sidebarShowsGiftCard(collapsed, pathname) && !isSettings(pathname);
+}
+
+function isSettings(pathname: string | null | undefined): boolean {
+  return (pathname ?? "").startsWith("/settings");
 }

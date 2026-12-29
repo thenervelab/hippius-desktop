@@ -18,6 +18,7 @@ import {
   type ReshareOutcome,
   type ShareTtl,
 } from "@/app/lib/tauri/shares";
+import { LINK_COPIED, linkCopiedToast } from "@/components/page-sections/shares/insights/panelLinkMedia";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 
@@ -148,12 +149,12 @@ export function useSharedLinkActions(folderData: FolderShareSummary[] | undefine
 
   const onCopy = async (url: string | null) => {
     if (!url) {
-      toast.error("This share's key is not on this device — copy it from the device that created it.");
+      toast.error("This link's key isn't on this computer. Copy it on the device that made it.");
       return;
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast.success("Link copied to clipboard");
+      toast.success(LINK_COPIED, linkCopiedToast(url));
     } catch (err) {
       toast.error(`Could not copy link: ${errorMessage(err)}`);
     }

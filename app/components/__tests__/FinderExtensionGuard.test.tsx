@@ -362,8 +362,12 @@ describe("FinderExtensionGuard", () => {
   // bug being fixed, so the wiring is pinned rather than assumed. Source-text
   // pin (the repo's `tests/*_wiring.rs` idiom): rendering AppShell here would
   // mean standing up its whole provider tree.
-  it("is mounted in the main window's app shell", () => {
+  it("is mounted in the signed-in layout, not over the sign-in screen or the tour", () => {
+    const layout = readFileSync(join(process.cwd(), "app", "(pages)", "layout.tsx"), "utf8");
+    expect(layout).toContain("<FinderExtensionGuard />");
+    // The layout's children render only past OnBoardingGuard (signed in, tour done).
+    expect(layout.indexOf("<OnBoardingGuard>")).toBeLessThan(layout.indexOf("<FinderExtensionGuard />"));
     const shell = readFileSync(join(process.cwd(), "app", "components", "FullAppShell.tsx"), "utf8");
-    expect(shell).toContain("<FinderExtensionGuard />");
+    expect(shell).not.toContain("<FinderExtensionGuard />");
   });
 });

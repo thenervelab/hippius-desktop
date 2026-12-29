@@ -63,6 +63,10 @@ export function offersDeleteOnRow(
 }
 
 /** The menu and button label for a mode. */
+/** Why Delete is greyed on a row that is still uploading. The item keeps
+ *  its usual name ("Move to Trash"); this is its tooltip. */
+export const DELETE_AFTER_UPLOAD_HINT = "Available when the upload finishes";
+
 export function deleteLabel(mode: DeleteMode): string {
   if (mode === "trash") return "Move to Trash";
   if (mode === "forever") return "Delete forever";

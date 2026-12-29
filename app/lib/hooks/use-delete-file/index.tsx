@@ -188,8 +188,8 @@ export const useDeleteFile = ({
             const firstFileName = files[0]?.actualFileName || files[0]?.name || "file";
 
             const successMessage = isMultiple
-                ? `Successfully deleted ${fileCount} files`
-                : `Successfully deleted "${firstFileName}"`;
+                ? `Deleted ${fileCount} files`
+                : `Deleted "${firstFileName}"`;
 
             const linksFailed = result?.linksFailed ?? 0;
             const links = linksOutcomeNote(result?.linksTurnedOff ?? 0, linksFailed);
@@ -233,7 +233,7 @@ export const useDeleteFile = ({
         },
         mutationFn: async (options) => {
             if (files.length === 0) throw new Error("No files to delete");
-            if (!polkadotAddress) throw new Error("Wallet not connected");
+            if (!polkadotAddress) throw new Error("Sign in first.");
 
             if (options && options.mode === "trash") {
                 const jobId = newTrashJobId();
