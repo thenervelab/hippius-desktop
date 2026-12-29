@@ -117,6 +117,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Trash and "Skip Trash when deleting" no longer disappear after a slow start.** If the network was not ready when Hippius opened, Trash, its setting and sharing stayed hidden until the next launch. Hippius now asks again until the server answers.
 - In Recent files, Captures and other lists with no folder, file names start at the left edge, without the empty space kept for a folder's arrow.
 - Storage & Plan offers a plan only once it knows which one you have, and shows a card payment you finished in the browser when you come back.
+- **Storage & Plan and Settings say what is true.** Card checkout says it opens in your browser, the top bar no longer offers Upgrade on Storage & Plan itself, a cancelled plan mentions the Free plan only to accounts that have one, and a failed renewal offers to update the card or top up. Billing notifications and the tray's Plan item open Storage & Plan in the app. In Settings, the RPC endpoint can be reset to the default, searching "sign out" no longer leads to Linked devices, and the gift banner stays out.
 - A new account sees the same plans under an empty Drive as on Storage & Plan, and the plan you pick there opens right away.
 - **Choose what syncs counts only for the drive you opened it for.** Files you left out of one drive could stay out of the next one you synced.
 - Taking one file out of a selection changes only the folder it is in.

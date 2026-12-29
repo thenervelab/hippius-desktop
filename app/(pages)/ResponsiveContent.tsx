@@ -17,7 +17,7 @@ import FolderInsightsPanel from "../components/page-sections/shares/folder-insig
 import TicketPanel from "../components/page-sections/support/TicketPanel";
 import ShareDialog from "../components/page-sections/drive/share-dialog/ShareDialog";
 import GoldenHippoBanner from "@/components/golden-hippo/GoldenHippoBanner";
-import { sidebarShowsGiftCard } from "@/components/golden-hippo/giftPlacement";
+import { pageShowsGiftBanner } from "@/components/golden-hippo/giftPlacement";
 import SyncFilesHandler from "./SyncFilesHandler";
 import { MAIN_CONTENT_ID } from "@/components/shell/SkipToContent";
 
@@ -66,12 +66,13 @@ export default function ResponsiveContent({
               area, so container-query breakpoints still see the full
               viewport width — fine, since 1800px fits every max layout. */}
           <div className={cn("w-full mx-auto flex-1 flex flex-col font-geist", CONTENT_COLUMN_MAX_W)}>
-            {/* The December gift (Golden Hippo) on every signed-in page,
+            {/* The December gift (Golden Hippo) on the signed-in pages,
                 while the sidebar's gift card is not on screen: one way in
-                at a time. Nothing when the campaign has nothing to say. */}
-            {sidebarShowsGiftCard(collapsed, pathname) ? null : (
+                at a time, and none in Settings. Nothing when the campaign
+                has nothing to say. */}
+            {pageShowsGiftBanner(collapsed, pathname) ? (
               <GoldenHippoBanner className="mx-3 mb-3.5 shrink-0" />
-            )}
+            ) : null}
             {children}
           </div>
         </div>

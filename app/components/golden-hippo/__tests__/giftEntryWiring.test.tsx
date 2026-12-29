@@ -143,9 +143,9 @@ describe("the wiring", () => {
     expect(layout.indexOf("<ResponsiveContent>")).toBeLessThan(layout.indexOf("</GoldenHippoProvider>"));
   });
 
-  it("puts the banner above every page while the sidebar card is not on screen", () => {
+  it("puts the banner above the pages while the sidebar card is not on screen", () => {
     const content = code("../../../(pages)/ResponsiveContent.tsx");
-    expect(content).toMatch(/sidebarShowsGiftCard\(collapsed, pathname\) \? null : \(\s*<GoldenHippoBanner/);
+    expect(content).toMatch(/pageShowsGiftBanner\(collapsed, pathname\) \? \(\s*<GoldenHippoBanner/);
     expect(content.indexOf("<GoldenHippoBanner")).toBeLessThan(content.indexOf("{children}"));
   });
 

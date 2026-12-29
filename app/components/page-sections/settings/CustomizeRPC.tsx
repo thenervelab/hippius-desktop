@@ -12,6 +12,13 @@ import { SettingGroup, SettingLoadError, SettingRow, SettingRowsSkeleton } from 
 const TITLE = "RPC endpoint";
 
 /**
+ * The address the app ships with: Rust's `blockchain::client::WSS_ENDPOINT`,
+ * pinned to it by `CustomizeRPC.test.tsx`. Reset tests and confirms it like
+ * any other address.
+ */
+export const DEFAULT_RPC_ENDPOINT = "wss://rpc.hippius.network";
+
+/**
  * Network: the blockchain address this app connects to. A new one is tested
  * first, then confirmed in a dialog, because saving it restarts the app.
  */
@@ -23,7 +30,7 @@ export default function CustomizeRPC() {
 
   const submit = async (endpoint: string) => {
     if (!endpoint) {
-      setError("Please enter an RPC endpoint");
+      setError("Enter an RPC endpoint.");
       return false;
     }
     setError(null);
@@ -50,17 +57,31 @@ export default function CustomizeRPC() {
           title={TITLE}
           description="The address Hippius uses to reach the blockchain. Changing it restarts the app."
           control={
-            <EditableValue
-              label={TITLE}
-              editLabel="Edit RPC endpoint"
-              value={current}
-              placeholder="wss://rpc.hippius.network"
-              saveLabel="Save changes"
-              busyLabel={testing ? "Verifying..." : saving ? "Saving..." : null}
-              error={error}
-              onTyping={() => setError(null)}
-              onSave={submit}
-            />
+            <>
+              {current !== DEFAULT_RPC_ENDPOINT ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label="Reset RPC endpoint to the default"
+                  disabled={testing || saving}
+                  onClick={() => void submit(DEFAULT_RPC_ENDPOINT)}
+                >
+                  Reset
+                </Button>
+              ) : null}
+              <EditableValue
+                label={TITLE}
+                editLabel="Edit RPC endpoint"
+                value={current}
+                placeholder={DEFAULT_RPC_ENDPOINT}
+                saveLabel="Save changes"
+                busyLabel={testing ? "Verifying..." : saving ? "Saving..." : null}
+                error={error}
+                onTyping={() => setError(null)}
+                onSave={submit}
+              />
+            </>
           }
         />
       )}

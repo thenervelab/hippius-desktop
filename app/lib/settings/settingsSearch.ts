@@ -342,7 +342,7 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     group: "Encryption",
     title: "Unlock password",
     description: "Opens your files on the web and on other computers.",
-    keywords: ["change password", "web", "sign in", "key"],
+    keywords: ["change password", "web", "sign in", "key", "passcode"],
   },
 
   // Devices
@@ -352,7 +352,9 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     group: "Linked devices",
     title: "Linked devices",
     description: "The phones and computers signed in to your account.",
-    keywords: ["unlink", "sign out", "log out", "phone", "computer", "mobile"],
+    // Not "sign out" or "log out": the action here is Unlink for other
+    // devices, and this computer signs out from the account menu.
+    keywords: ["unlink", "phone", "computer", "mobile", "remove device"],
   },
 
   // Updates

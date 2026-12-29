@@ -196,7 +196,13 @@ const DrivePlansSection: FC<{
       setFlow((f) => (f ? { stage: "success", plan: f.plan } : f));
     } else {
       setConfirmCancel(false);
-      toast.success("Subscription cancelled. You are back on the Free plan.");
+      // Only an account with a free tier falls back to it; the cancel
+      // dialog makes the same distinction.
+      toast.success(
+        isFreeTierEntitled(overview?.freeTierEntitled)
+          ? "Subscription cancelled. You are back on the Free plan."
+          : "Subscription cancelled.",
+      );
     }
     setPending(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -213,7 +219,7 @@ const DrivePlansSection: FC<{
     );
     const timer = setTimeout(() => {
       const message =
-        "Still confirming on chain. This page will catch up shortly. Refresh if it has not in a minute.";
+        "Still confirming. Check again in a minute.";
       if (pendingKind === "plan")
         setFlow((f) =>
           f ? { stage: "error", plan: f.plan, message, retry: "confirm" } : f,

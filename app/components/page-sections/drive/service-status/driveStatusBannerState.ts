@@ -153,7 +153,7 @@ export function getDriveStatusBanner(
     return {
       tone: "info",
       title: "Setting up your Drive plan",
-      description: `Your payment went through and the plan is being provisioned on chain. This usually takes two to three minutes${
+      description: `Your payment went through and the plan is being set up. This usually takes two to three minutes${
         planName ? `, and then ${planName} is live` : ""
       }.`,
     };
@@ -165,8 +165,11 @@ export function getDriveStatusBanner(
       title: "Your Drive plan could not be renewed",
       description: elsewhere
         ? `The last payment did not go through. Manage this subscription in ${elsewhere} to keep your storage.`
-        : "The last payment did not go through. Top up your account balance to keep your storage.",
-      ...(elsewhere ? {} : { action: { label: "Top up", href: BILLING_ROUTE } }),
+        : // The status does not say whether a card or the account balance
+          // pays this plan, so the copy names both and the button opens the
+          // page that fixes either.
+          "The last payment did not go through. Update your card or top up your account balance to keep your storage.",
+      ...(elsewhere ? {} : { action: { label: "Fix payment", href: BILLING_ROUTE } }),
     };
   }
 
