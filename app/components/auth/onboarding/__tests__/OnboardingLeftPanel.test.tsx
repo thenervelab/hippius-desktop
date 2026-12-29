@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import OnboardingLeftPanel from "../OnboardingLeftPanel";
 import { ONBOARDING_SCREENS } from "../onboardingData";
 import type { OnboardingAccountFacts } from "../useOnboardingFacts";
+import type { FirstFolderStep } from "../useFirstFolderStep";
 
 const byBadge = (text: string) =>
   ONBOARDING_SCREENS.find((s) => s.badges.some((b) => b.text === text))!;
@@ -119,5 +120,34 @@ describe("OnboardingLeftPanel", () => {
     const list = screen.getByRole("list");
     expect(list.className).toContain("grid-cols-3");
     expect(list.textContent).not.toMatch(/free/i);
+  });
+
+  // The first drive's folder sits on the Sync step and nowhere else.
+  it("draws the first folder on the Sync step only", () => {
+    const step: FirstFolderStep = {
+      offer: { path: "/home/alex/Hippius Drive", display: "~/Hippius Drive", name: "Hippius Drive" },
+      declined: false,
+      error: null,
+      change: async () => {},
+      notNow: () => {},
+      useIt: () => {},
+      commit: async () => true,
+    };
+    const panel = (badge: string) => (
+      <OnboardingLeftPanel
+        screen={byBadge(badge)}
+        facts={FACTS}
+        currentPanelIndex={1}
+        totalScreens={5}
+        isFirstPanel={false}
+        handlePrevious={() => {}}
+        handleNext={() => {}}
+        firstFolder={step}
+      />
+    );
+    const { rerender } = render(panel("Sync"));
+    expect(screen.getByTestId("first-folder").textContent).toContain("~/Hippius Drive");
+    rerender(panel("Capture"));
+    expect(screen.queryByTestId("first-folder")).toBeNull();
   });
 });

@@ -18,8 +18,8 @@ mod projection;
 mod shared;
 
 pub use drive::{
-    config, control, device, drive_status, empty_remote_prompt, exclude_literal, identity, lifecycle, lifecycle_guard, mass_delete, paths, root_host,
-    selective,
+    config, control, device, drive_status, empty_remote_prompt, exclude_literal, first_folder, identity, lifecycle, lifecycle_guard, mass_delete,
+    paths, root_host, selective,
 };
 pub use failure::{
     credits_exhausted, empty_remote, error_notify, failure_commands, failure_repo, failure_tracking, folder_restore_notify, mass_delete_hold,

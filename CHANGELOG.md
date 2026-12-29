@@ -21,6 +21,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
+- **A new account starts with a Hippius Drive folder.** Setup offers a Hippius Drive folder in your home folder, filled in, with Change to put it somewhere else and Not now to skip it. Once your unlock password is set it becomes your first synced drive, so Upload, the tray and dropping files on the window have somewhere to go from the start. Accounts that already have a drive see nothing new.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
