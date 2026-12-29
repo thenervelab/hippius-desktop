@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
   Check,
@@ -12,18 +12,35 @@ import {
 } from "lucide-react";
 
 import Dialog from "@/components/ui/Dialog";
+import Checkbox from "@/components/ui/Checkbox";
 import { Button, Icons, Input } from "@/components/ui";
 import { cn } from "@/lib/utils";
 import type { IconComponent } from "@/app/lib/types";
 import { copySecret } from "@/app/lib/utils/copiedSecret";
 import { useMainWindowCaptureProtection } from "@/app/lib/hooks/useMainWindowCaptureProtection";
+import { RECOVERY_LINK_CLASS } from "@/components/recovery/_shared";
 
 interface MnemonicBackupDialogProps {
   open: boolean;
   mnemonic: string;
+  /** The seed was saved: "I have written it down", or setup's Continue. */
   onConfirm: () => void;
   onClose?: () => void;
+  /**
+   * `backup` (the default): Settings' two steps, the tips then the words.
+   * `setup`: shown once, right after a Google, Apple or GitHub account sets
+   * its first unlock password. It opens on the words, Continue waits for the
+   * "I saved my recovery seed safely" tick, and Not now (`onNotNow`) is the
+   * only other way out: no close button, and Escape or a click outside does
+   * nothing, so the seed is never skipped by accident.
+   */
+  variant?: "backup" | "setup";
+  /** Setup only: leave without saving. */
+  onNotNow?: () => void;
 }
+
+/** A gate has no way out but its own buttons. */
+const stayOpen = () => {};
 
 const MIN_PASSWORD_LENGTH = 8;
 
@@ -74,8 +91,13 @@ export function MnemonicBackupDialog({
   mnemonic,
   onConfirm,
   onClose,
+  variant = "backup",
+  onNotNow,
 }: MnemonicBackupDialogProps) {
-  const [step, setStep] = useState<Step>(1);
+  const isSetup = variant === "setup";
+  const firstStep: Step = isSetup ? 2 : 1;
+  const [step, setStep] = useState<Step>(firstStep);
+  const [seedSaved, setSeedSaved] = useState(false);
   const [direction, setDirection] = useState<"forward" | "backward">("forward");
   const [showMnemonic, setShowMnemonic] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -118,7 +140,8 @@ export function MnemonicBackupDialog({
 
   useEffect(() => {
     if (open) {
-      setStep(1);
+      setStep(firstStep);
+      setSeedSaved(false);
       setShowMnemonic(false);
       setCopied(false);
       setShowEncryptForm(false);
@@ -127,11 +150,12 @@ export function MnemonicBackupDialog({
       setIsCreatingBackup(false);
       setBackupCreated(false);
     } else {
+      setSeedSaved(false);
       setEncryptPassword("");
       setEncryptConfirm("");
       setShowMnemonic(false);
     }
-  }, [open]);
+  }, [open, firstStep]);
 
   const handleCopy = async () => {
     try {
@@ -196,18 +220,68 @@ export function MnemonicBackupDialog({
 
   if (!mnemonic) return null;
 
+  // Setup's last row: the tick, then Continue (which waits for it) and Not
+  // now. Settings' is the one button it always had.
+  const confirmRow: ReactNode = isSetup ? (
+    <>
+      {/* Our checkbox is not a form control, so a label alone would leave a
+          click on the words doing nothing. The box handles its own. */}
+      <label
+        className="flex cursor-pointer items-center gap-2 self-start text-body-03 text-drive-text"
+        onClick={() => setSeedSaved((v) => !v)}
+      >
+        <Checkbox
+          checked={seedSaved}
+          onChange={() => setSeedSaved((v) => !v)}
+          ariaLabel="I saved my recovery seed safely"
+          size="md"
+        />
+        I saved my recovery seed safely
+      </label>
+      <Button
+        variant="primary"
+        size="gate"
+        onClick={onConfirm}
+        disabled={!seedSaved || isCreatingBackup}
+      >
+        Continue
+      </Button>
+      {/* The setup gates' quiet way out, as "Use a different account". */}
+      <button
+        type="button"
+        className={cn(RECOVERY_LINK_CLASS, "self-center")}
+        onClick={() => onNotNow?.()}
+        disabled={isCreatingBackup}
+      >
+        Not now
+      </button>
+    </>
+  ) : (
+    <Button variant="primary" size="gate" onClick={onConfirm}>
+      I have written it down
+    </Button>
+  );
+
   return (
     <Dialog
       open={open}
-      onClose={handleClose}
-      title={step === 1 ? "Secure your recovery seed" : "Your recovery seed"}
-      eyebrow={<StepIndicator current={step} onSelect={goToStep} />}
+      onClose={isSetup ? stayOpen : handleClose}
       layer="gate"
-      description={
-        step === 1
-          ? `These ${words.length} words are the only way back into your account and your encrypted files. Anyone who has them has both.`
-          : "Write down each word in order. Hide the words again when you are done."
-      }
+      {...(isSetup
+        ? {
+            header: "center" as const,
+            icon: <Icons.Key />,
+            title: "Save your recovery seed",
+            subtitle: `If you forget your unlock password, these ${words.length} words are the only way back into your files. Hippius can't recover them for you.`,
+          }
+        : {
+            title: step === 1 ? "Secure your recovery seed" : "Your recovery seed",
+            eyebrow: <StepIndicator current={step} onSelect={goToStep} />,
+            description:
+              step === 1
+                ? `These ${words.length} words are the only way back into your account and your encrypted files. Anyone who has them has both.`
+                : "Write down each word in order. Hide the words again when you are done.",
+          })}
     >
       <div
         key={step}
@@ -236,7 +310,7 @@ export function MnemonicBackupDialog({
           isCreatingBackup={isCreatingBackup}
           backupCreated={backupCreated}
           onEncryptedBackup={handleEncryptedBackup}
-          onConfirm={onConfirm}
+          confirmRow={confirmRow}
         />
       )}
       </div>
@@ -287,7 +361,8 @@ interface Step2Props {
   isCreatingBackup: boolean;
   backupCreated: boolean;
   onEncryptedBackup: () => void;
-  onConfirm: () => void;
+  /** The row under everything: what saving the seed looks like here. */
+  confirmRow: ReactNode;
 }
 
 function Step2Reveal({
@@ -306,7 +381,7 @@ function Step2Reveal({
   isCreatingBackup,
   backupCreated,
   onEncryptedBackup,
-  onConfirm,
+  confirmRow,
 }: Step2Props) {
   const passwordsMismatch =
     encryptPassword.length > 0 &&
@@ -435,13 +510,7 @@ function Step2Reveal({
         </div>
       )}
 
-      <Button
-        variant="primary"
-        size="gate"
-        onClick={onConfirm}
-      >
-        I have written it down
-      </Button>
+      {confirmRow}
     </div>
   );
 }
