@@ -11,6 +11,7 @@
 //! is the actual application entry point.
 
 mod api;
+pub mod app_lifecycle;
 mod app_state;
 pub mod auth;
 pub mod billing;
@@ -328,6 +329,9 @@ fn main() {
     }
 
     let builder = Builder::default()
+        // Read by the window-event handler (closing hides to the tray only
+        // where a tray icon is shown), so managed before any window exists.
+        .manage(crate::app_lifecycle::Lifecycle::default())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
@@ -1036,9 +1040,13 @@ const FINDER_SHARE_FINAL_WAIT: std::time::Duration = std::time::Duration::from_s
 /// the app keeps running in the tray; Cmd+Q and the app menu's Quit Hippius
 /// let Tauri exit directly.
 ///
-/// On Windows/Linux the close is **not** cancelled — the window is destroyed
-/// normally and the process quits through [`crate::tray::panel::quit_desktop`],
-/// which the tray's Quit Hippius (`app_close`) also uses.
+/// On Windows and Linux it hides the window the same way wherever a tray
+/// icon is shown to bring it back (`app_lifecycle::tray_host`). On a Linux
+/// desktop with no tray host the close is **not** cancelled: the window is
+/// destroyed normally and the process quits through
+/// [`crate::tray::panel::quit_desktop`], which the tray's Quit Hippius
+/// (`app_close`) also uses. The first hide says once that the app is still
+/// running (`app_lifecycle::close_notice`).
 pub fn on_window_event(builder: Builder<Wry>) -> Builder<Wry> {
     builder.on_window_event(|window, event| {
         // Click-outside dismissal for the tray popover: when the panel loses
@@ -1059,6 +1067,9 @@ pub fn on_window_event(builder: Builder<Wry>) -> Builder<Wry> {
             crate::capture::commands::on_main_window_focused(window.app_handle());
             // A link activity notification's click brings the app forward.
             crate::shares::link_alerts::on_main_window_focused(window.app_handle());
+            // Linux: whether a tray icon is shown can change (an extension
+            // turned on); ask again, throttled, so the next close is right.
+            crate::app_lifecycle::tray_host::refresh(window.app_handle());
         }
 
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -1077,29 +1088,36 @@ pub fn on_window_event(builder: Builder<Wry>) -> Builder<Wry> {
                 if let Err(e) = window.hide() {
                     warn!("Failed to hide window: {e}");
                 }
+                // Once per computer: still running, and where Quit is.
+                crate::app_lifecycle::close_notice::on_window_hidden(window.app_handle());
             }
 
             #[cfg(not(target_os = "macos"))]
             {
                 // Mid-capture the close is the desktop's (the main window is
                 // hidden), not the user's: hide instead of quitting, so the
-                // recording is not thrown away with the app. No exit follows
-                // here, so cancelling is safe (H-003 is cancel THEN exit).
+                // recording is not thrown away with the app. Otherwise the
+                // close hides to the tray as on macOS, wherever a tray icon
+                // is shown to bring the window back (always on Windows; on
+                // Linux while a tray host runs, `app_lifecycle::tray_host`).
+                // No exit follows here, so cancelling is safe (H-003 is
+                // cancel THEN exit).
                 let phase = window.app_handle().state::<crate::app_state::AppState>().capture.current();
-                if !crate::capture::own_windows::closing_main_quits(phase) {
+                let mid_capture = !crate::capture::own_windows::closing_main_quits(phase);
+                if mid_capture || crate::app_lifecycle::tray_host::is_shown(window.app_handle()) {
                     api.prevent_close();
-                    info!(
-                        ?phase,
-                        "Window close requested during a capture: hiding the main window instead of quitting"
-                    );
+                    info!(?phase, mid_capture, "Window close requested: hiding the main window to the tray");
                     if let Err(e) = window.hide() {
                         warn!("Failed to hide window: {e}");
                     }
+                    crate::app_lifecycle::close_notice::on_window_hidden(window.app_handle());
                     return;
                 }
-                // Do not cancel the close: doing so and then exit(0) from
-                // inside the GTK/WebKit handler orphans the process (H-003).
-                info!("Window close requested — exiting app");
+                // No tray icon on this desktop (Linux without a tray host):
+                // a hidden window could not be brought back, so quit. Do not
+                // cancel the close: doing so and then exit(0) from inside
+                // the GTK/WebKit handler orphans the process (H-003).
+                info!("Window close requested with no tray icon shown: exiting app");
                 crate::tray::panel::quit_desktop(window.app_handle());
             }
         }
@@ -1329,6 +1347,8 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
         // Pre-create the (hidden) tray popover so the first tray click shows it
         // instantly instead of paying webview + route load cost on click.
         crate::tray::panel::prewarm(&app_handle);
+        // Linux: whether a tray icon is shown, before the first close.
+        crate::app_lifecycle::tray_host::refresh(&app_handle);
 
         let win = app.get_webview_window("main").expect("main window not found");
 
