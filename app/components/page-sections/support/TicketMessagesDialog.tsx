@@ -292,7 +292,7 @@ const TicketMessagesDialog: React.FC<TicketMessagesDialogProps> = ({
             : "Your message was sent, but some files weren't attached."
         );
       } else {
-        toast.success("Message sent successfully!");
+        toast.success("Message sent");
       }
 
       await refetch();

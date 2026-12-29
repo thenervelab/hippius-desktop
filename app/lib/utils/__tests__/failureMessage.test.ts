@@ -33,13 +33,19 @@ describe("failureMessage", () => {
     expect(msg).toBe("Not enough account balance. Needs $1.00, you have $0.12.");
   });
 
+  it("phrases insufficientBalance as one plain sentence when the amounts are missing", () => {
+    const msg = failureMessage({ ...base, kind: "insufficientBalance" });
+    expect(msg).toBe("Not enough account balance.");
+    expect(msg.toLowerCase()).not.toContain("credits");
+  });
+
   it("gives undecryptable its own copy and never promises a retry", () => {
     // The one kind that does NOT resolve itself: hcfs quarantines the file
     // after two failed attempts on the same revision and stops fetching it.
     // Telling the user to wait would be telling them to wait forever.
     const msg = failureMessage({ ...base, kind: "undecryptable" });
     expect(msg).toBe(
-      "Can't be opened on this computer. Upload it again or remove it."
+      "Can't be decrypted on this device. Upload it again or remove it."
     );
     expect(msg.toLowerCase()).not.toContain("retry");
     expect(msg.toLowerCase()).not.toContain("try again");
@@ -75,7 +81,7 @@ describe("failureMessage", () => {
 
   it("phrases a session-limit 429 as self-resolving, not as too many devices", () => {
     const msg = failureMessage({ ...base, kind: "serverError", httpStatus: 429 });
-    expect(msg).toBe("Too many uploads in progress. Trying again soon.");
+    expect(msg).toBe("Too many uploads in progress. Retrying soon.");
     expect(msg.toLowerCase()).not.toContain("device");
   });
 
@@ -85,14 +91,14 @@ describe("failureMessage", () => {
       kind: "other",
       message: "Too many active upload sessions",
     });
-    expect(msg).toBe("Too many uploads in progress. Trying again soon.");
+    expect(msg).toBe("Too many uploads in progress. Retrying soon.");
   });
 
   it("phrases a network failure as self-resolving, not as the user's connection", () => {
     // Must read identically to Rust's
     // `FileFailureKindPayload::Network::display_reason()`.
     const msg = failureMessage({ ...base, kind: "network" });
-    expect(msg).toBe("Couldn't reach Hippius. Trying again soon.");
+    expect(msg).toBe("Couldn't reach the server. Retrying soon.");
     expect(msg.toLowerCase()).not.toContain("connection");
     expect(msg.toLowerCase()).not.toContain("http");
   });
@@ -110,7 +116,7 @@ describe("failureMessage", () => {
     // drive-table badge and the sync widget describe the same failure from two
     // different data sources (persisted row vs live snapshot string).
     const msg = failureMessage({ ...base, kind: "changedWhileUploading" });
-    expect(msg).toBe("The file changed while uploading. Trying again soon.");
+    expect(msg).toBe("File changed while uploading. Retrying soon.");
     expect(msg.toLowerCase()).not.toContain("encryption");
   });
 

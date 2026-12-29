@@ -234,7 +234,7 @@ const UploadFilesFlow: FC<UploadFilesFlowProps> = (props) => {
     if (!isFolder || !files.length) return;
 
     if (!polkadotAddress) {
-      toast.error("Sign in again to upload.");
+      toast.error("Sign in to upload.");
       return;
     }
 

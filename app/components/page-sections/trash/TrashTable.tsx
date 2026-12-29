@@ -327,6 +327,7 @@ function TrashNameCell({
       rail={
         <NameCellExpander
           isFolder={row.isFolder}
+          name={row.name}
           expanded={open}
           interactive={!busy}
           onToggle={() => onToggleOpen(row)}

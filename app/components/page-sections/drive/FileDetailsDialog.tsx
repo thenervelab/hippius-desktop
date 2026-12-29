@@ -195,7 +195,7 @@ const Details: React.FC<{ file: FormattedUserFile }> = ({ file }) => {
               <CopyText
                 text={arionCid}
                 title="Copy Arion Hash"
-                toastMessage="Hash copied"
+                toastMessage="Copied"
                 className="w-full"
                 buttonClass="-my-1 -mr-1 text-drive-icon hover:text-drive-text dark:text-drive-icon dark:hover:text-drive-text"
                 copyIconClassName="size-[18px]"
@@ -228,7 +228,7 @@ const Details: React.FC<{ file: FormattedUserFile }> = ({ file }) => {
               </button>
             </div>
           ) : (
-            <span>Not yet synced</span>
+            <span>Available after upload</span>
           )}
         </DetailCard>
       )}

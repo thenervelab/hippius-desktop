@@ -216,7 +216,7 @@ export default function FailedFilesModal() {
                 variant="secondary"
                 size="mini"
                 onClick={() => runBulk("retry")}
-                title="Files that can't be opened on this computer are left out. Retrying them does nothing."
+                title="Files that can't be decrypted are left out. Retrying them has no effect."
                 disabled={bulkBusy}
               >
                 Retry all

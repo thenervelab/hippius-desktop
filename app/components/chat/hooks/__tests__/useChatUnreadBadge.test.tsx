@@ -16,7 +16,11 @@ vi.mock("@/lib/chat/rooms", () => ({
   attentionCount: () => rooms.count,
 }));
 
+import type { ReactNode } from "react";
+import { Provider, createStore } from "jotai";
+
 import { useChatUnreadBadge } from "@/components/chat/hooks/useChatUnreadBadge";
+import { chatUnreadCountAtom } from "@/app/lib/global-atoms/chatAtoms";
 
 /** The hook only needs `on`/`off`; the SDK client is an EventEmitter. */
 function fakeClient(): MatrixClient & EventEmitter {
@@ -73,5 +77,21 @@ describe("useChatUnreadBadge", () => {
     expect(badgeCalls()).toEqual([2]);
     rerender({ c: null });
     expect(badgeCalls()).toEqual([2, 0]);
+  });
+
+  // The sidebar's Chat item reads the same number, so the app and the Dock
+  // never disagree.
+  it("keeps the count for the sidebar too, and zero after sign-out", () => {
+    const store = createStore();
+    const wrapper = ({ children }: { children: ReactNode }) => <Provider store={store}>{children}</Provider>;
+    const client = fakeClient();
+    rooms.count = 4;
+    const { rerender } = renderHook(({ c }: { c: MatrixClient | null }) => useChatUnreadBadge(c), {
+      initialProps: { c: client as MatrixClient | null },
+      wrapper,
+    });
+    expect(store.get(chatUnreadCountAtom)).toBe(4);
+    rerender({ c: null });
+    expect(store.get(chatUnreadCountAtom)).toBe(0);
   });
 });

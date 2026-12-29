@@ -8,7 +8,7 @@ import { openAppLink } from "@/app/lib/utils/links";
 import cn from "@/app/lib/utils/cn";
 import BoxSimple from "../ui/icons/BoxSimple";
 import MiddleTruncate from "../ui/MiddleTruncate";
-import { Setting, Logout, TrendUp, Star } from "@/components/ui/icons";
+import { Setting, Logout } from "@/components/ui/icons";
 import { ChevronsUpDown, Globe, Monitor, Moon, Sun } from "lucide-react";
 import { DRIVE_ORIGIN } from "@/app/lib/driveOrigin";
 import { useAppTheme } from "@/app/lib/theme-context";
@@ -22,12 +22,6 @@ import {
   DropdownMenuTrigger,
   MENU_ITEM_DESTRUCTIVE_CLASS,
 } from "@/components/ui/dropdown-menu";
-import {
-  updateDialogOpenAtom,
-  updateStore,
-} from "@/app/components/updater/updateStore";
-import { openChannelDialog } from "@/app/components/updater/releaseChannelStore";
-import { currentReleaseChannel, type ReleaseChannel } from "@/lib/tauri/updates";
 
 const Avatar = dynamic(() => import("boring-avatars"), { ssr: false });
 
@@ -126,25 +120,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   centered = false,
 }) => {
   const { oauthSession, polkadotAddress, logout } = useWalletAuth();
-  // The lane this build came from, read once. It is compiled into the binary,
-  // so it cannot change while the app runs — a switch installs a different
-  // build and restarts.
-  const [channel, setChannel] = useState<ReleaseChannel | null>(null);
   const router = useRouter();
-
-  useEffect(() => {
-    let cancelled = false;
-    currentReleaseChannel()
-      .then((value) => {
-        if (!cancelled) setChannel(value);
-      })
-      // An older backend without the command. The item stays hidden rather
-      // than guessing a lane and offering the wrong action.
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   // Prefer OAuth substrate address; fall back to locally-derived address for mnemonic logins.
   const displayAddress =
@@ -160,14 +136,6 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
   // staging Drive), in the browser.
   const handleOpenDriveWeb = () => {
     void openAppLink(DRIVE_ORIGIN);
-  };
-
-  const handleOpenUpdate = () => {
-    updateStore.set(updateDialogOpenAtom, true);
-  };
-
-  const handleExploreBeta = () => {
-    openChannelDialog();
   };
 
   const handleOpenSettings = () => {
@@ -213,7 +181,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             count cannot know the window, the zoom or the font. */}
         <MiddleTruncate
           text={identity.primary}
-          className="text-sm font-medium font-inter leading-[18px] text-zinc-800 dark:text-grey-light-600 tracking-[-0.4px] text-left"
+          className="text-sm font-medium font-inter leading-[18px] text-drive-text tracking-[-0.4px] text-left"
         />
       </span>
       {/* The address, under the sign-in identity — the console's layout.
@@ -341,13 +309,13 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           <span className="flex min-w-0 flex-1 flex-col">
             <MiddleTruncate
               text={headName}
-              className="text-[12px] font-normal leading-[1.109] tracking-[-0.24px] text-drive-text"
+              className="text-[13px] font-normal leading-4 tracking-[-0.26px] text-drive-text"
             />
             {identity.menuEmail && (
               <MiddleTruncate
                 text={identity.menuEmail}
                 kind="email"
-                className="text-[9px] font-medium leading-[13px] tracking-[-0.18px] text-drive-text-muted"
+                className="text-[11px] font-medium leading-[14px] tracking-[-0.18px] text-drive-text-muted"
               />
             )}
           </span>
@@ -367,22 +335,8 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           <span>{OPEN_DRIVE_WEB_LABEL}</span>
         </DropdownMenuItem>
 
-        {/* The desktop's own: updates, and the beta lane. */}
-        <DropdownMenuItem onSelect={handleOpenUpdate} className={ACCOUNT_MENU_ITEM_CLASS}>
-          <TrendUp className="size-4 shrink-0" />
-          <span>Check for updates</span>
-        </DropdownMenuItem>
-
-        {/* Hidden on the internal lane, which cannot switch: it publishes no
-            manifest, so there is nothing to install in either direction. */}
-        {channel !== null && channel !== "staging" && (
-          <DropdownMenuItem onSelect={handleExploreBeta} className={ACCOUNT_MENU_ITEM_CLASS}>
-            <Star className="size-4 shrink-0" />
-            {/* Label names what the item DOES, so it never claims to join a
-                channel the user is already on. */}
-            <span>{channel === "beta" ? "Leave beta" : "Explore beta"}</span>
-          </DropdownMenuItem>
-        )}
+        {/* Updates and the beta lane are app settings, not the account's:
+            they are in Settings, Updates (`ReleaseChannelSettings`). */}
 
         <DropdownMenuSeparator />
         <DropdownMenuItem

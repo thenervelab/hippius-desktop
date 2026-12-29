@@ -7,6 +7,7 @@ import AppShell from "@/app/components/AppShell";
 // WebGL and file helpers into every window's first chunk list.
 import cn from "./lib/utils/cn";
 import { THEME_STORAGE_KEY } from "./lib/theme";
+import { APP_GROUND_CLASS } from "./components/shell/appGround";
 
 /**
  * Pre-hydration theme boot: applies the stored System/Light/Dark
@@ -50,7 +51,11 @@ export default function RootLayout({
           geistSans.variable,
           geistMono.variable,
           geistSans.className,
-          "bg-grey-100 text-grey-10 antialiased font-geist",
+          // The app's ground in either theme, so an uncovered pixel
+          // (overscroll, a resize gap) never flashes white in dark mode.
+          // Transparent windows (tray, capture) override it in their CSS.
+          APP_GROUND_CLASS,
+          "text-grey-10 antialiased font-geist",
         )}
       >
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />

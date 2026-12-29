@@ -41,6 +41,17 @@ describe("finding a setting", () => {
     expect(ids("hotkey")).toEqual(["shortcut-record", "shortcut-screenshot"]);
   });
 
+  it("finds the unlock password by passcode", () => {
+    expect(ids("passcode")).toEqual(["unlock-password"]);
+  });
+
+  // Linked devices unlinks OTHER devices; this computer signs out from the
+  // account menu, so "sign out" must not lead there.
+  it("does not send sign out or log out to Linked devices", () => {
+    expect(ids("sign out")).not.toContain("linked-devices");
+    expect(ids("log out")).not.toContain("linked-devices");
+  });
+
   it("finds both Security rows for password, and nothing outside the sections shown", () => {
     const found = ids("password");
     expect(found).toEqual(expect.arrayContaining(["recovery-seed", "unlock-password"]));

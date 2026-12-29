@@ -520,7 +520,7 @@ mod tests {
             "the user-facing copy must not blame encryption — nothing is wrong with the crypto: {reason}"
         );
         assert!(
-            reason.to_lowercase().contains("trying again"),
+            reason.to_lowercase().contains("retry"),
             "the copy must tell the user it resolves itself: {reason}"
         );
     }
@@ -671,7 +671,7 @@ mod tests {
         );
 
         let reason = payload.display_reason();
-        assert_eq!(reason, "Can't be opened on this computer. Upload it again or remove it.",);
+        assert_eq!(reason, "Can't be decrypted on this device. Upload it again or remove it.",);
         assert!(
             !reason.contains("retry") && !reason.contains("try again"),
             "this failure does NOT resolve itself — promising a retry sends \
@@ -741,7 +741,7 @@ mod tests {
         let reason = FileFailureKindPayload::Network.display_reason();
         assert_eq!(reason, NETWORK_DISPLAY_REASON);
         assert!(
-            reason.to_lowercase().contains("trying again"),
+            reason.to_lowercase().contains("retry"),
             "the copy must tell the user it resolves itself: {reason}"
         );
         assert!(
@@ -1845,7 +1845,7 @@ pub const CHANGED_WHILE_UPLOADING_MARKER: &str = "Encryption error: File was mod
 /// User-facing copy for a transport failure. The next cycle retries from
 /// cached chunks — do not blame the user's connection. Origin/edge resets
 /// stringify identically to "no wifi" in reqwest (report 2026-08-26).
-const NETWORK_DISPLAY_REASON: &str = "Couldn't reach Hippius. Trying again soon.";
+const NETWORK_DISPLAY_REASON: &str = "Couldn't reach the server. Retrying soon.";
 
 /// Substring hcfs-client used to emit for a session-create 429
 /// (`create_upload_session` mapped TOO_MANY_REQUESTS to this bare sentence
@@ -1857,7 +1857,7 @@ pub const SESSION_LIMIT_MARKER: &str = "Too many active upload sessions";
 /// User-facing copy for a session-cap 429. Next cycle retries; in-flight
 /// sessions keep making progress. Authored here so the snapshot string and
 /// the persisted-row `failureMessage()` stay word-aligned.
-const SESSION_LIMIT_DISPLAY_REASON: &str = "Too many uploads in progress. Trying again soon.";
+const SESSION_LIMIT_DISPLAY_REASON: &str = "Too many uploads in progress. Retrying soon.";
 
 /// User-facing copy for HTTP 402 / `QuotaDenied` (storage full or no plan
 /// entitlement — not the typed credits `InsufficientBalance` path).
@@ -1877,7 +1877,7 @@ const GONE_DISPLAY_REASON: &str = "The file was moved or deleted before it uploa
 /// two failed attempts on the same revision and stops fetching it, so the
 /// retry copy every other reason uses would promise something that will
 /// never happen. Must stay word-identical to the FE's `undecryptable` case.
-const UNDECRYPTABLE_DISPLAY_REASON: &str = "Can't be opened on this computer. Upload it again or remove it.";
+const UNDECRYPTABLE_DISPLAY_REASON: &str = "Can't be decrypted on this device. Upload it again or remove it.";
 
 /// Shown for a refusal whose upstream reason is blank. Never expected (hcfs
 /// always explains a refusal), but a row must not render an empty reason.
@@ -2168,7 +2168,7 @@ impl FileFailureKindPayload {
 
     pub fn display_reason(&self) -> String {
         match self {
-            Self::ChangedWhileUploading => "The file changed while uploading. Trying again soon.".to_string(),
+            Self::ChangedWhileUploading => "File changed while uploading. Retrying soon.".to_string(),
             Self::InsufficientBalance {
                 balance_cents,
                 required_cents,

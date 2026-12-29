@@ -70,7 +70,7 @@ const ArionHashParts: React.FC<{ partHashes: string[] }> = ({ partHashes }) => {
             <CopyText
               text={hash}
               title={`Copy part ${i + 1} hash`}
-              toastMessage="Hash copied"
+              toastMessage="Copied"
               className="min-w-0"
               copyIconClassName="size-[14px]"
               checkIconClassName="size-[14px]"

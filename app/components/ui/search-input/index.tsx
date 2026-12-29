@@ -10,7 +10,6 @@ interface SearchInputProps {
   onChange?: (value: string) => void;
   placeholder?: string;
   className?: string;
-  inView?: boolean;
   disabled?: boolean;
 }
 
@@ -19,7 +18,6 @@ export const SearchInput: React.FC<SearchInputProps> = ({
   onChange,
   placeholder = "Search",
   className,
-  inView = true,
   disabled = false,
 }) => {
   // Matches the Figma pill search styling and exposes a clear button when populated.
@@ -45,11 +43,9 @@ export const SearchInput: React.FC<SearchInputProps> = ({
 
   return (
     <div
-      className={cn(
-        "relative opacity-0 translate-y-4 w-full h-8 duration-500 delay-200",
-        inView && "opacity-100 translate-y-0",
-        className,
-      )}
+      // No entrance: in a desktop app the field is there with its page, not
+      // 700ms later.
+      className={cn("relative w-full h-8", className)}
     >
       <div
         className={cn(

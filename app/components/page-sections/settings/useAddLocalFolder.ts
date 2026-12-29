@@ -288,7 +288,7 @@ export function useAddLocalFolder({
 
   const handleAddFolder = async () => {
     if (!polkadotAddress) {
-      toast.error("Sign in again to sync this folder.");
+      toast.error("Sign in to sync a folder.");
       return;
     }
     if (!selectedPath) {

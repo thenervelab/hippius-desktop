@@ -18,6 +18,7 @@ import {
   type ReshareOutcome,
   type ShareTtl,
 } from "@/app/lib/tauri/shares";
+import { LINK_COPIED, linkCopiedToast } from "@/components/page-sections/shares/insights/panelLinkMedia";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 
@@ -153,7 +154,7 @@ export function useSharedLinkActions(folderData: FolderShareSummary[] | undefine
     }
     try {
       await navigator.clipboard.writeText(url);
-      toast.success("Link copied to clipboard");
+      toast.success(LINK_COPIED, linkCopiedToast(url));
     } catch (err) {
       toast.error(`Could not copy link: ${errorMessage(err)}`);
     }

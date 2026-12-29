@@ -95,7 +95,7 @@ export default function ApiTokenSection() {
             settingId="api-token"
             title="API token"
             description="Full access to your account. Treat it like a password and never share it."
-            copiedToast="Token copied to clipboard!"
+            copiedToast="Token copied"
             copyFailedToast="Failed to copy token"
           />
           <TokenRow
@@ -103,7 +103,7 @@ export default function ApiTokenSection() {
             prefix="Authorization: Token "
             title="Authorization header"
             description="Add this header to your API requests."
-            copiedToast="Authorization header copied to clipboard!"
+            copiedToast="Authorization header copied"
             copyFailedToast="Failed to copy header"
           />
         </>

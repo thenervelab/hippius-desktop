@@ -6,7 +6,7 @@ import { navSections, filterNavSections, isNavItemActive } from "./NavData";
 import { useAtomValue } from "jotai";
 import { sidebarCollapsedAtom } from "@/app/components/sidebar/sideBarAtoms";
 import { driveTrashEnabledAtom, shareFeatureEnabledAtom } from "@/app/lib/global-atoms/sharesAtoms";
-import { chatEnabledAtom } from "@/app/lib/global-atoms/chatAtoms";
+import { chatEnabledAtom, chatUnreadCountAtom } from "@/app/lib/global-atoms/chatAtoms";
 import { useCaptureAvailability } from "@/app/lib/capture/useCaptureAvailability";
 import { InView } from "react-intersection-observer";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -98,6 +98,8 @@ const Sidebar: React.FC = () => {
 
   const shareEnabled = useAtomValue(shareFeatureEnabledAtom);
   const chatEnabled = useAtomValue(chatEnabledAtom);
+  // The Dock badge's number, on the Chat item too.
+  const chatUnread = useAtomValue(chatUnreadCountAtom);
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
   // The capture flag AND Rust's answer for this computer: production builds
   // carry capture everywhere but turn it on for macOS only. Hidden until
@@ -180,6 +182,7 @@ const Sidebar: React.FC = () => {
                           collapsed={collapsed}
                           subMenuItems={item?.subMenuItems}
                           external={item?.external}
+                          badge={item.featureFlag === "chat" ? chatUnread : 0}
                         />
                       );
                     })}

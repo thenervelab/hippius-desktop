@@ -118,13 +118,20 @@ const RecoveryPhraseSettings: React.FC = () => {
         <SettingRow
           settingId="recovery-seed"
           title="Recovery seed"
-          description="If you lose it, you lose your encrypted files for good. Nobody can recover it for you."
+          // An access-key account signs in with these words, so losing them
+          // loses the account. Any other account also has its unlock
+          // password, and the seed is what opens the files if that is lost.
+          description={
+            authType === "mnemonic"
+              ? "It is also your access key. If you lose it, nobody can recover your files."
+              : "Opens your files if you forget your unlock password."
+          }
           control={
             <Button
               type="button"
               variant="secondary"
               size="xs"
-              aria-label="Back Up Recovery Seed"
+              aria-label="Back up recovery seed"
               onClick={() => void handleBackup()}
             >
               Back up

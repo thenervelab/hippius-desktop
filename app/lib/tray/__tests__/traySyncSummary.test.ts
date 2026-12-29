@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getTraySyncLine, getTraySyncSummary } from "../traySyncSummary";
+import { getTraySyncLine, getTraySyncSummary, getTrayTooltip } from "../traySyncSummary";
 import {
   EMPTY_SNAPSHOT,
   type FileProgress,
@@ -142,7 +142,7 @@ describe("getTraySyncSummary", () => {
         effectiveCompleted: true,
         widgetVisible: true,
         files: [
-          errorFile("a.txt", "Couldn't reach Hippius. Trying again soon."),
+          errorFile("a.txt", "Couldn't reach the server. Retrying soon."),
           errorFile("b.txt", "Server error (500). Please try again."),
         ],
       }),
@@ -273,5 +273,55 @@ describe("getTraySyncLine", () => {
     expect(
       getTraySyncLine(snap({ totalFiles: 1, actualTotal: 1, statusVariant: "error", widgetVisible: true })),
     ).toMatchObject({ tone: "failed", text: "Sync failed" });
+  });
+});
+
+describe("getTrayTooltip", () => {
+  it("says up to date when nothing is waiting", () => {
+    expect(getTrayTooltip(EMPTY_SNAPSHOT)).toBe("Hippius Drive: up to date");
+  });
+
+  it("counts the files still to sync", () => {
+    expect(
+      getTrayTooltip(
+        snap({
+          totalFiles: 14,
+          actualTotal: 14,
+          syncedCount: 2,
+          overallPercent: 20,
+          effectiveInProgress: true,
+          widgetVisible: true,
+        }),
+      ),
+    ).toBe("Hippius Drive: syncing 12 files");
+    expect(
+      getTrayTooltip(
+        snap({ totalFiles: 1, actualTotal: 1, effectiveInProgress: true, widgetVisible: true }),
+      ),
+    ).toBe("Hippius Drive: syncing 1 file");
+  });
+
+  it("says it is preparing before a plan is known", () => {
+    expect(getTrayTooltip(snap({ widgetState: "preparing" }))).toBe(
+      "Hippius Drive: preparing to sync",
+    );
+  });
+
+  it("names a failure, with its count when there is one", () => {
+    expect(
+      getTrayTooltip(
+        snap({
+          totalFiles: 3,
+          actualTotal: 3,
+          syncedCount: 1,
+          failedFiles: 2,
+          statusVariant: "error",
+          widgetVisible: true,
+        }),
+      ),
+    ).toBe("Hippius Drive: 2 files failed to sync");
+    expect(
+      getTrayTooltip(snap({ totalFiles: 1, actualTotal: 1, statusVariant: "error", widgetVisible: true })),
+    ).toBe("Hippius Drive: sync failed");
   });
 });

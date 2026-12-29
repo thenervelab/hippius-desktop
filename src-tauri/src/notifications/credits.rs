@@ -44,33 +44,6 @@ async fn set_above_half(pool: &sqlx::SqlitePool, owner: &str, value: bool) -> Re
     Ok(())
 }
 
-#[tauri::command]
-pub async fn is_first_time(state: tauri::State<'_, AppState>) -> Result<bool, AppError> {
-    let owner = account_key(&state.current_account_id()?);
-    Ok(read_flags(state.pool()?, &owner).await?.0)
-}
-
-/// Mark the first-time flag as seen for the active account.
-#[tauri::command]
-pub async fn mark_first_time_seen(state: tauri::State<'_, AppState>) -> Result<(), AppError> {
-    let owner = account_key(&state.current_account_id()?);
-    set_first_time_seen(state.pool()?, &owner).await
-}
-
-/// Get the is_above_half_credit flag for the active account.
-#[tauri::command]
-pub async fn get_is_above_half_credit(state: tauri::State<'_, AppState>) -> Result<bool, AppError> {
-    let owner = account_key(&state.current_account_id()?);
-    Ok(read_flags(state.pool()?, &owner).await?.1)
-}
-
-/// Update the is_above_half_credit flag for the active account.
-#[tauri::command]
-pub async fn update_is_above_half_credit(state: tauri::State<'_, AppState>, value: bool) -> Result<(), AppError> {
-    let owner = account_key(&state.current_account_id()?);
-    set_above_half(state.pool()?, &owner, value).await
-}
-
 // ── Credit Notification Logic ───────────────────────────────────────────
 
 const ONE_DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -85,25 +58,9 @@ pub struct CreditNotificationCheck {
     pub credit_balance: f64,
 }
 
-/// Check whether a low-credit notification should be shown and update
-/// internal state (first-time flag, above-half-credit tracking).
-///
-/// All DB queries and decisions happen in Rust. The frontend just calls
-/// this on credit balance change and acts on the result.
-#[tauri::command]
-pub async fn check_low_credit_notification(
-    state: tauri::State<'_, AppState>,
-    account_id: String,
-    credit_balance_planck: String,
-) -> Result<CreditNotificationCheck, AppError> {
-    // Reads/mutates this account's notification state; authorize against the
-    // session account so a caller can't drive another account's flags.
-    let account_id = state.require_session_account(&account_id)?;
-    let pool = state.pool()?;
-    check_low_credit_notification_inner(pool, &account_id, &credit_balance_planck).await
-}
-
-/// Pool-scoped implementation of [`check_low_credit_notification`].
+/// Whether a low-credit notification should be shown, updating this
+/// account's flags (first time, above half). The decision behind
+/// [`check_low_credit_notification_live`].
 ///
 /// Extracted so integration-style tests can drive the decision against an
 /// in-memory pool without constructing `AppState`.
@@ -208,7 +165,7 @@ pub(crate) async fn check_low_credit_notification_inner(
 }
 
 /// Low-credit check that fetches the **live** balance server-side and then runs
-/// the same decision as [`check_low_credit_notification`].
+/// the same decision as [`check_low_credit_notification_inner`].
 ///
 /// The FE used to pass `useUserCredits`'s cached planck, but that query is
 /// `staleTime: Infinity` and is never invalidated — so a user who spent below
@@ -219,9 +176,8 @@ pub(crate) async fn check_low_credit_notification_inner(
 pub async fn check_low_credit_notification_live(state: tauri::State<'_, AppState>, account_id: String) -> Result<CreditNotificationCheck, AppError> {
     let account = state.require_session_account_typed(&account_id)?;
     let planck = crate::billing::credits::fetch_credit_balance_planck(&state, &account).await?;
-    // Delegate to the existing decision (it re-validates the session account and
-    // owns all the one-per-day / dedup / flag-state logic).
-    check_low_credit_notification(state, account_id, planck).await
+    // The decision owns all the one-per-day / dedup / flag-state logic.
+    check_low_credit_notification_inner(state.pool()?, account.as_str(), &planck).await
 }
 
 /// Mark live `LowCreditWarning-%` rows for `user_address` as read.

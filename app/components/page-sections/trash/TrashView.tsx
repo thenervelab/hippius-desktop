@@ -67,14 +67,6 @@ const ALL_DRIVES = "__all__";
 
 export const TRASH_TITLE = "Trash";
 
-/**
- * Drive Trash: every item deleted from this account's drives and the drives
- * shared with it. The server deletes each one forever after the retention
- * (`retentionDays`, 30 by default) unless it is restored or deleted forever
- * sooner; the app never purges. Rust lists,
- * restores and deletes (`src-tauri/src/sync/fileops/trash`); this page is
- * the list, the selection and the questions.
- */
 /** What a Trash call that failed outright could not do, said per action. */
 function failedMessage(action: TrashProgress["action"], count: number): string {
   const them = count === 1 ? "it" : "them";
@@ -90,6 +82,14 @@ function failedMessage(action: TrashProgress["action"], count: number): string {
   }
 }
 
+/**
+ * Drive Trash: every item deleted from this account's drives and the drives
+ * shared with it. The server deletes each one forever after the retention
+ * (`retentionDays`, 30 by default) unless it is restored or deleted forever
+ * sooner; the app never purges. Rust lists,
+ * restores and deletes (`src-tauri/src/sync/fileops/trash`); this page is
+ * the list, the selection and the questions.
+ */
 export default function TrashView() {
   const router = useRouter();
   const queryClient = useQueryClient();

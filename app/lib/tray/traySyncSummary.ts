@@ -158,6 +158,19 @@ export interface TraySyncLine {
   percent: number;
   /** The fuller sentence, for the tooltip and screen readers. */
   detail: string;
+  /** Active, but before a plan is known: "Preparing…". */
+  preparing?: boolean;
+}
+
+/** Files neither finished nor failed yet, the count the summary's detail quotes. */
+function remainingFiles(snapshot: SyncSnapshot): number {
+  return Math.max(
+    0,
+    snapshot.actualTotal -
+      snapshot.syncedCount -
+      snapshot.deletedCount -
+      snapshot.failedFiles,
+  );
 }
 
 /**
@@ -191,16 +204,10 @@ export function getTraySyncLine(snapshot: SyncSnapshot): TraySyncLine {
       text: "Preparing…",
       percent: summary.percent,
       detail: summary.detail,
+      preparing: true,
     };
   }
-  // The same "neither finished nor failed" count the summary's detail quotes.
-  const remaining = Math.max(
-    0,
-    snapshot.actualTotal -
-      snapshot.syncedCount -
-      snapshot.deletedCount -
-      snapshot.failedFiles,
-  );
+  const remaining = remainingFiles(snapshot);
   return {
     tone: "active",
     text:
@@ -210,4 +217,31 @@ export function getTraySyncLine(snapshot: SyncSnapshot): TraySyncLine {
     percent: summary.percent,
     detail: summary.detail,
   };
+}
+
+/** The tray icon's tooltip when there is nothing to say: the app's name. */
+export const TRAY_TOOLTIP_NAME = "Hippius Drive";
+
+/**
+ * The tray icon's tooltip: the app's name and the state the popover's line
+ * shows, so hovering the icon answers "is it synced?" without a click.
+ * "Hippius Drive: up to date", "Hippius Drive: syncing 12 files",
+ * "Hippius Drive: 3 files failed to sync". Read from the same line, so the
+ * two never disagree.
+ */
+export function getTrayTooltip(snapshot: SyncSnapshot): string {
+  const line = getTraySyncLine(snapshot);
+  const plural = (n: number) => (n === 1 ? "file" : "files");
+  if (line.tone === "synced") return `${TRAY_TOOLTIP_NAME}: up to date`;
+  if (line.tone === "failed") {
+    const failed = snapshot.failedFiles;
+    return failed > 0
+      ? `${TRAY_TOOLTIP_NAME}: ${failed.toLocaleString()} ${plural(failed)} failed to sync`
+      : `${TRAY_TOOLTIP_NAME}: sync failed`;
+  }
+  if (line.preparing) return `${TRAY_TOOLTIP_NAME}: preparing to sync`;
+  const remaining = remainingFiles(snapshot);
+  return remaining > 0
+    ? `${TRAY_TOOLTIP_NAME}: syncing ${remaining.toLocaleString()} ${plural(remaining)}`
+    : `${TRAY_TOOLTIP_NAME}: syncing`;
 }

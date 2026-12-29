@@ -324,7 +324,7 @@ describe("SyncStatusDialog", () => {
     // A file rewritten by a build tool mid-upload fails, then succeeds on the
     // next cycle unattended. Rendering it identically to a hard failure is what
     // made a wall of these read as "sync is broken".
-    const reason = "The file changed while uploading. Trying again soon.";
+    const reason = "File changed while uploading. Retrying soon.";
     const files = [
       makeFileProgress("6.pack.gz", {
         path: "node_modules/.cache/6.pack.gz",

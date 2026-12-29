@@ -10,7 +10,7 @@
  *  - Resets atoms on stop / full reset
  */
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useSetAtom, useAtomValue } from "jotai";
 import { invoke } from "@tauri-apps/api/core";
 import { toast } from "sonner";
@@ -43,9 +43,23 @@ interface SyncOutcome {
   conflicts_skipped: number;
 }
 
-export function useSyncEvents() {
+export interface SyncEventsOptions {
+  /**
+   * The session-expired toast's "Sign in again": signs this computer out
+   * and opens the sign-in screen, the steps the toast would otherwise ask
+   * the user to find on their own.
+   */
+  onSignInAgain?: () => void;
+}
+
+export function useSyncEvents({ onSignInAgain }: SyncEventsOptions = {}) {
   const queryClient = useAtomValue(queryClientAtom);
   const setSyncEngineHealthAtom = useSetAtom(syncEngineHealthAtom);
+  // Read through a ref so a new callback does not re-register every listener.
+  const signInAgainRef = useRef(onSignInAgain);
+  useEffect(() => {
+    signInAgainRef.current = onSignInAgain;
+  }, [onSignInAgain]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,10 +192,17 @@ export function useSyncEvents() {
       // because a browser sign-in has run out, which only a new sign-in
       // mends. Sent every cycle; the toast's id keeps it to one.
       ["hcfs_auth_relogin_required", () => {
-        toast.error("Your session has expired. Please sign out and sign back in.", {
-          id: AUTH_RELOGIN_TOAST_ID,
-          duration: Infinity,
-        });
+        const signInAgain = signInAgainRef.current;
+        toast.error(
+          signInAgain
+            ? "Your session has expired. Sign in again to keep syncing."
+            : "Your session has expired. Sign out and sign back in to keep syncing.",
+          {
+            id: AUTH_RELOGIN_TOAST_ID,
+            duration: Infinity,
+            action: signInAgain ? { label: "Sign in again", onClick: () => signInAgain() } : undefined,
+          },
+        );
       }],
       // Connectivity health updates
       ["hcfs_connectivity_changed", (e) => {

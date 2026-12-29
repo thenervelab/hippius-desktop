@@ -12,14 +12,11 @@ import FilesNoEntriesFound from "./files-table/FilesNoEntriesFound";
 import FilesLoadError from "./FilesLoadError";
 import DriveEmptyStatePlans from "@/components/page-sections/drive-plans/DriveEmptyStatePlans";
 import { ActiveFilter } from "@/lib/utils/fileFilterUtils";
-import ConfirmationDialog from "@/app/components/ConfirmationDialog";
 import { UnifiedMediaDialog } from "./file-preview";
-import { toast } from "sonner";
 import { useFileViewShared } from "./shared/FileViewUtils";
 import FileContextMenu from "@/app/components/ui/context-menu";
 import { useRemoteFileUpload, useRemoteFolderUpload } from "@/app/lib/hooks/useRemoteUploadActions";
 import type { NewFolderTarget } from "@/app/lib/global-atoms/contextMenuAtoms";
-import { formatDisplayName } from "@/lib/utils/fileTypeUtils";
 import NoMatchingResults from "./NoMatchingResults";
 import { useSetAtom } from "jotai";
 import { shareModalFileAtom } from "@/app/lib/global-atoms/sharesAtoms";
@@ -33,7 +30,6 @@ import { notifyFilesMutated } from "@/app/lib/utils/fileMutationEvents";
 import usePageContextActions from "@/app/lib/hooks/usePageContextActions";
 import { useDriveRoute } from "./driveRoute";
 import { isPinnedRoot } from "./driveTrail";
-import { deleteShareLinksNote } from "./deleteShareLinksNote";
 import { useDriveMove } from "./move/DriveMoveProvider";
 import { useDeleteMenuAction } from "@/app/lib/trash/deleteMode";
 import TrashNowHost from "./TrashNowHost";
@@ -153,17 +149,11 @@ const DriveContent: FC<DriveContentProps> = ({
   const sharedState = useFileViewShared();
 
   const {
-    fileToDelete,
-    setFileToDelete,
-    openDeleteModal,
-    setOpenDeleteModal,
     selectedFile,
     setSelectedFile,
     previewList,
     fileDetailsFile,
     setFileDetailsFile,
-    deleteFile,
-    isDeleting,
     contextMenu,
     setContextMenu,
   } = sharedState;
@@ -411,70 +401,6 @@ const DriveContent: FC<DriveContentProps> = ({
       >
         {renderContent()}
       </div>
-
-      <ConfirmationDialog
-        open={openDeleteModal}
-        onClose={() => {
-          setOpenDeleteModal(false);
-          setFileToDelete(null);
-        }}
-        onBack={() => {
-          setOpenDeleteModal(false);
-          setFileToDelete(null);
-        }}
-        onConfirm={() => {
-          setOpenDeleteModal(false);
-
-          // Format the filename using the same logic as NameCell
-          const truncatedName = fileToDelete?.name
-            ? formatDisplayName(fileToDelete.name)
-            : fileToDelete?.isFolder
-              ? "folder"
-              : "file";
-
-          const toastId = toast.loading(`Deleting ${truncatedName}…`);
-
-          setTimeout(() => {
-            deleteFile()
-              .then(() => {
-                // This dialog's delete skips Trash (no mode), so it says Deleted.
-                toast.success(`Deleted ${truncatedName}`, {
-                  id: toastId,
-                });
-                setFileToDelete(null);
-              })
-              .catch((error) => {
-                console.error("Delete error:", error);
-                toast.error(
-                  error.message || `Failed to delete ${truncatedName}`,
-                  { id: toastId },
-                );
-              });
-          }, 2000);
-        }}
-        button={
-          isDeleting
-            ? "Deleting..."
-            : `Delete ${fileToDelete?.isFolder ? "Folder" : "File"}`
-        }
-        text={
-          <>
-            Are you sure you want to delete
-            {fileToDelete?.name ? (
-              <>
-                <br />
-                {fileToDelete.name}
-              </>
-            ) : null}
-            ?
-          </>
-        }
-        helperText={deleteShareLinksNote(fileToDelete ? [fileToDelete] : [])}
-        heading={`Delete ${fileToDelete?.isFolder ? "Folder" : "File"}`}
-        confirmVariant="destructive"
-        disableButton={isDeleting}
-        disableBackButton={isDeleting}
-      />
 
       {contextMenu && (
         <FileContextMenu

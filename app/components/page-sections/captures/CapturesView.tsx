@@ -135,10 +135,7 @@ export default function CapturesView() {
                 </Button>
               </div>
             ) : (
-              <CapturesEmptyState
-                place={status?.state === "needsSetup" ? status.suggested.place : undefined}
-                onSetUp={status?.state === "needsSetup" ? openSetup : undefined}
-              />
+              <CapturesEmptyState onSetUp={status?.state === "needsSetup" ? openSetup : undefined} />
             )}
           </div>
         </div>
@@ -148,24 +145,17 @@ export default function CapturesView() {
 }
 
 /**
- * No captures yet: what a capture is here, and the buttons that take one.
- * Before the captures drive exists it also says where it will go and offers
- * to set it up now.
+ * No captures yet: the heading and the buttons that take one, no paragraph.
+ * Before the captures drive exists it also offers to set it up now; the
+ * dialog that opens shows where the folder will be.
  */
-export function CapturesEmptyState({ place, onSetUp }: { place?: string; onSetUp?: () => void }) {
+export function CapturesEmptyState({ onSetUp }: { onSetUp?: () => void }) {
   return (
     <div data-testid="captures-empty" className="flex flex-col items-center px-4 py-12 text-center sm:py-16">
       <span className="flex size-10 items-center justify-center rounded-full bg-drive-accent/10 text-drive-accent-link">
         <Camera className="size-5" strokeWidth={1.75} aria-hidden />
       </span>
       <h2 className="mt-4 text-body-02 text-drive-text">No captures yet</h2>
-      <p className="mt-1 max-w-md text-body-03 text-drive-text-subtle">
-        {onSetUp
-          ? `Record your screen or take a screenshot. The first time, Hippius Drive makes a folder for your captures${
-              place ? ` (${place})` : ""
-            }, backs it up as a drive of its own, and copies a link you can paste anywhere.`
-          : "Record your screen or take a screenshot. It lands here and a link you can paste anywhere is copied."}
-      </p>
       <div className="mt-5 flex flex-wrap justify-center gap-2">
         <CaptureButtons />
       </div>

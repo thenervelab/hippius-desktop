@@ -52,44 +52,36 @@ pub mod video_stream;
 pub mod vpn;
 pub mod webview_refresh;
 
-use crate::auth::login::{login_with_mnemonic, validate_mnemonic};
+use crate::auth::login::login_with_mnemonic;
 use crate::auth::logout::logout_full;
 use crate::auth::oauth::{complete_oauth_flow, parse_oauth_deep_link, start_oauth_flow};
-use crate::auth::session_restore::{is_token_valid, restore_session};
+use crate::auth::session_restore::restore_session;
 use crate::auth::ssh_keys::{create_ssh_key, delete_ssh_key, list_ssh_keys};
-use crate::billing::charts::{calculate_storage_capacity, calculate_storage_cost, format_balance_chart, format_credits_chart};
-use crate::billing::credit_balance::get_credit_balance_chart;
-use crate::billing::credits::{check_sync_eligibility, get_user_credits};
-use crate::billing::drive_credits::{get_drive_credits_chart, get_drive_credits_total};
+use crate::billing::charts::calculate_storage_capacity;
+use crate::billing::credits::get_user_credits;
 use crate::billing::drive_plans::{
     cancel_drive_subscription, change_drive_plan, get_drive_checkout_intent, get_drive_plans, get_drive_subscription, get_drive_subscription_history,
     set_drive_funding, start_drive_card_checkout, subscribe_drive_plan,
 };
-use crate::billing::drive_storage::get_drive_storage_chart;
 use crate::billing::eligibility::check_action_eligibility;
-use crate::billing::queries::{
-    get_add_credit_events, get_billing_transactions, get_deposit_address, get_drive_storage_stats, get_marketplace_credits,
-};
+use crate::billing::queries::{get_add_credit_events, get_drive_storage_stats};
 use crate::billing::storage_overview::get_storage_overview;
 use crate::billing::subscriptions::{create_subscription, get_customer_portal_url, get_subscription_data};
 use crate::blockchain::queries::{generate_referral_link, get_referral_links};
 use crate::blockchain::runtime::{get_wss_endpoint, test_rpc_endpoint_command, update_wss_endpoint_command};
-use crate::blockchain::subscription::{get_block_status, start_block_subscription, stop_block_subscription};
+use crate::blockchain::subscription::{get_block_status, start_block_subscription};
 use crate::console_access::validate_recovery_password;
 use crate::infra::vm::{
     create_vm, get_vm_instance, list_vm_applications, list_vm_flavors, list_vm_images, list_vm_instances, reboot_vm, start_vm, stop_vm, terminate_vm,
 };
 use crate::media_preview::{check_preview_archive, open_in_default_app, prepare_motion_photo_preview, read_preview_bytes, resolve_drive_file_source};
 use crate::notifications::credits::{
-    check_low_credit_notification, check_low_credit_notification_live, create_credit_notifications, create_sync_notification,
-    get_is_above_half_credit, is_first_time, mark_first_time_seen, process_credit_events, update_is_above_half_credit,
+    check_low_credit_notification_live, create_credit_notifications, create_sync_notification, process_credit_events,
 };
 use crate::notifications::crud::{
-    add_notification, clear_all_notifications, credit_already_notified, delete_all_notifications, delete_notification,
-    delete_system_notification_by_version, get_last_deleted_low_credit_time, get_local_enabled_notification_types,
-    get_local_notification_preferences, get_unread_count, has_active_low_credit_notification, hippius_version_notification_exists,
-    list_notifications, low_credit_subtype_exists, mark_all_notifications_read, mark_notification_read, mark_notification_unread,
-    update_local_notification_preferences,
+    add_notification, clear_all_notifications, delete_all_notifications, delete_notification, get_local_enabled_notification_types,
+    get_local_notification_preferences, get_unread_count, hippius_version_notification_exists, list_notifications, mark_all_notifications_read,
+    mark_notification_read, mark_notification_unread, update_local_notification_preferences,
 };
 use crate::notifications::settings::{get_notification_settings, update_notification_settings};
 use crate::recovery::{
@@ -108,12 +100,11 @@ use crate::sync::files::{
 };
 use crate::sync::folders::{delete_remote_folder, get_sync_folders_with_stats, list_remote_folders, restore_remote_folders};
 use crate::sync::lifecycle::{
-    add_local_sync_folder, auto_init_sync, change_sync_folder, initialize_sync, pause_drive, remove_drive, resume_drive, setup_and_init_sync,
-    stop_sync,
+    add_local_sync_folder, auto_init_sync, initialize_sync, pause_drive, remove_drive, resume_drive, setup_and_init_sync, stop_sync,
 };
 use crate::sync::mnemonic::{ensure_sync_mnemonic, get_drive_mnemonic};
 use crate::sync::part_hashes::get_file_part_hashes;
-use crate::sync::paths::{get_sync_path, remove_sync_path, set_sync_path};
+use crate::sync::paths::{get_sync_path, remove_sync_path};
 use crate::sync::progress::{sp_clear_all_data, sp_dismiss_sync_widget, sp_get_snapshot};
 use crate::sync::recent_uploads::{get_recent_captures, get_recent_uploads, search_files, search_files_in_drive};
 use crate::sync::rekey_probe::probe_rekey_recovery;
@@ -123,7 +114,7 @@ use crate::sync::remote::{
 };
 use crate::sync::remote_rename::{create_remote_folder, rename_remote_file, rename_remote_folder};
 use crate::sync::remote_upload::{upload_files_to_remote_folder, upload_folder_to_remote_folder};
-use crate::sync::status::{app_close, get_all_drive_statuses, get_sync_activity_rows, get_sync_engine_health};
+use crate::sync::status::{app_close, get_all_drive_statuses, get_sync_engine_health};
 use crate::tray::panel::{hide_tray_panel, toggle_tray_panel, tray_set_signed_in};
 use crate::updates::{
     check_for_update, current_release_channel, install_update, note_update_prompted, open_update_from_tray, release_channel_status, restart_blockers,
@@ -439,12 +430,10 @@ fn main() {
             reveal_drive_in_finder,
             reveal_path_in_file_manager,
             crate::utils::desktop_copy::save_file_to_desktop,
-            change_sync_folder,
             auto_init_sync,
             get_sync_folders_with_stats,
             crate::sync::root_host::sync_root_host,
             // Sync status
-            get_sync_activity_rows,
             get_sync_engine_health,
             get_all_drive_statuses,
             // File operations
@@ -496,7 +485,6 @@ fn main() {
             app_close,
             // Substrate / blockchain
             get_sync_path,
-            set_sync_path,
             remove_sync_path,
             get_wss_endpoint,
             update_wss_endpoint_command,
@@ -704,7 +692,6 @@ fn main() {
             // Block subscription
             start_block_subscription,
             get_block_status,
-            stop_block_subscription,
             // VM management
             list_vm_flavors,
             list_vm_images,
@@ -729,9 +716,7 @@ fn main() {
             delete_ssh_key,
             // Billing & credits
             get_user_credits,
-            check_sync_eligibility,
             check_action_eligibility,
-            get_billing_transactions,
             get_subscription_data,
             create_subscription,
             get_customer_portal_url,
@@ -757,16 +742,10 @@ fn main() {
             // Golden Hippo, the December gift campaign
             crate::billing::golden_hippo::golden_hippo_state,
             crate::billing::golden_hippo::golden_hippo_unwrap,
-            get_marketplace_credits,
             get_add_credit_events,
             get_drive_storage_stats,
             get_storage_overview,
             crate::billing::services_status::get_drive_service_status,
-            get_drive_storage_chart,
-            get_drive_credits_chart,
-            get_credit_balance_chart,
-            get_drive_credits_total,
-            get_deposit_address,
             // Notifications
             get_notification_settings,
             update_notification_settings,
@@ -787,11 +766,9 @@ fn main() {
             parse_oauth_deep_link,
             // Authentication & crypto
             login_with_mnemonic,
-            validate_mnemonic,
             // Session lifecycle (Rust-managed; frontend gets data via these high-level commands)
             restore_session,
             logout_full,
-            is_token_valid,
             get_tray_menu_data,
             // Tray popover panel (replaces the native tray menu)
             toggle_tray_panel,
@@ -898,8 +875,6 @@ fn main() {
             crate::capture::editor::capture_editor_save_preference,
             crate::capture::editor::capture_editor_set_save_preference,
             crate::capture::editor::capture_editor_copy_saved_link,
-            crate::capture::editor::capture_annotate_latest,
-            crate::capture::editor::capture_annotate_open_latest,
             crate::capture::editor::capture_annotate_pick,
             get_platform_info,
             is_app_translocated,
@@ -919,26 +894,16 @@ fn main() {
             mark_all_notifications_read,
             delete_notification,
             delete_all_notifications,
-            delete_system_notification_by_version,
             get_unread_count,
-            credit_already_notified,
-            low_credit_subtype_exists,
-            has_active_low_credit_notification,
-            check_low_credit_notification,
             check_low_credit_notification_live,
             process_credit_events,
             create_credit_notifications,
             create_sync_notification,
-            get_last_deleted_low_credit_time,
             hippius_version_notification_exists,
             clear_all_notifications,
             get_local_notification_preferences,
             update_local_notification_preferences,
             get_local_enabled_notification_types,
-            is_first_time,
-            mark_first_time_seen,
-            get_is_above_half_credit,
-            update_is_above_half_credit,
             is_onboarding_done,
             set_onboarding_done,
             get_user_preference,
@@ -948,9 +913,6 @@ fn main() {
             sp_get_snapshot,
             sp_dismiss_sync_widget,
             // Chart data formatting
-            format_credits_chart,
-            format_balance_chart,
-            calculate_storage_cost,
             calculate_storage_capacity,
         ]));
 

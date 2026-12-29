@@ -61,6 +61,22 @@ export const LINK_LOCKED_NOTE = "Unlock Hippius Drive on this computer to see an
 export const LINK_UNAVAILABLE_NOTE =
   "This link was made somewhere else and its key isn't on this computer, so it can't be copied here.";
 export const LINK_NEEDS_PASSWORD = "People also need the link's password to open it.";
+/**
+ * Under "Link copied" when the link carries its key after "#". A link cut at
+ * the "#" (by a chat app, or a hurried selection) cannot be opened, and
+ * looks like a broken Hippius link to whoever receives it.
+ */
+export const WHOLE_LINK_NOTE = "Share the whole link. The part after # is its key.";
+
+/**
+ * The "Link copied" toast's options: the password note for a password link,
+ * else the whole-link note when the key rides after "#", else none.
+ */
+export function linkCopiedToast(url: string, needsPassword = false): { description: string } | undefined {
+  if (needsPassword) return { description: LINK_NEEDS_PASSWORD };
+  const hash = url.indexOf("#");
+  return hash >= 0 && hash < url.length - 1 ? { description: WHOLE_LINK_NOTE } : undefined;
+}
 export const OPEN_CAPTURE = "Open in your default app";
 
 /** The kinds of capture the panel shows a picture of. */

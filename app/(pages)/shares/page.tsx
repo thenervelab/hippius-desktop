@@ -201,6 +201,7 @@ function MySharesContent() {
         title="Revoke this link?"
         description="Anyone with the link will lose access immediately. This can't be undone."
         confirmText="Revoke link"
+        cancelText="Keep link"
         onConfirm={confirmRevoke}
         isLoading={revokeBusy}
       />

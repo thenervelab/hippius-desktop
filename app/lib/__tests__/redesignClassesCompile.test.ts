@@ -22,7 +22,27 @@ async function compile(file: string): Promise<string> {
   return result.css;
 }
 
+/** The rules inside one media query: from it to the next one. */
+function mediaBlock(css: string, query: RegExp): string {
+  const at = css.search(query);
+  if (at === -1) return "";
+  const rest = css.slice(at + 1);
+  // A query starts a line; the selectors inside spell it "\\@media".
+  const next = rest.search(/^@media/m);
+  return next === -1 ? rest : rest.slice(0, next);
+}
+
 describe("redesign classes that must reach the stylesheet", () => {
+  // Short windows: two height ranges that never overlap, so the rail's
+  // tiles shrink below 760px whatever order the rules are written in.
+  it("shrinks the rail's tiles on short windows, in two separate ranges", async () => {
+    const css = await compile("components/sidebar/RailTile.tsx");
+    expect(mediaBlock(css, /@media\s*\(min-height:\s*761px\)\s*and\s*\(max-height:\s*900px\)/)).toMatch(
+      /min-h-11[^{]*\{\s*min-height:\s*2\.75rem/,
+    );
+    expect(mediaBlock(css, /@media\s*\(max-height:\s*760px\)/)).toMatch(/min-h-\\\[38px\\\][^{]*\{\s*min-height:\s*38px/);
+  });
+
   it("shows the top bar's plan chip on windows from 1180px", async () => {
     const css = await compile("components/top-bar/TopBarActions.tsx");
     expect(css).toMatch(/@media\s*\(min-width:\s*1180px\)\s*\{[^}]*display:\s*block/);
@@ -81,9 +101,9 @@ describe("redesign classes that must reach the stylesheet", () => {
   it("draws the rail's tiles 46px tall at the least, 44px on a short window, on a short window too", async () => {
     const css = await compile("components/sidebar/RailTile.tsx");
     expect(css).toMatch(/\.min-h-\\\[46px\\\]\s*\{\s*min-height:\s*46px/);
-    const at = css.search(/@media\s*\(max-height:\s*900px\)/);
-    expect(at).toBeGreaterThan(-1);
-    const short = css.slice(at);
-    expect(short).toMatch(/min-h-11[^{]*\{\s*min-height:\s*2\.75rem/);
+    // A short window is 761 to 900px tall; below that the tiles shrink again.
+    expect(mediaBlock(css, /@media\s*\(min-height:\s*761px\)\s*and\s*\(max-height:\s*900px\)/)).toMatch(
+      /min-h-11[^{]*\{\s*min-height:\s*2\.75rem/,
+    );
   });
 });

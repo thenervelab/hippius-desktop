@@ -96,11 +96,6 @@ export function useTrayPanelData(capturesEnabled: boolean) {
   // drive not synced here): outside the engine's snapshot, so folded in the
   // same way the main window's sync widget folds them.
   const [remoteUploads, setRemoteUploads] = useState<Record<string, RemoteUploadProgress>>({});
-  // Latest finalized block + chain connectivity, mirrored from the Rust block
-  // subscription's `block_number_updated` broadcast (the same feed the main
-  // window's ProfileCard reads). `null` until the first block arrives.
-  const [blockNumber, setBlockNumber] = useState<number | null>(null);
-  const [isConnected, setIsConnected] = useState(false);
   // Unread notification count for the header bell badge — same DB-backed value
   // the main window's top-bar bell shows (`get_unread_count`).
   const [unreadCount, setUnreadCount] = useState(0);
@@ -237,11 +232,11 @@ export function useTrayPanelData(capturesEnabled: boolean) {
         console.error("[TrayPanel] Failed to seed snapshot:", error),
       );
 
-    // Live feeds: sync progress, direct uploads and the chain block. Listened
-    // to only while the popover is on screen. This webview lives for the
-    // whole app session, and on Windows every distinct event a webview
-    // receives leaves its script behind in WebView2 for good (a block every
-    // ~6 s is tens of thousands a day). Hidden, it listens to none of them;
+    // Live feeds: sync progress and direct uploads. Listened to only while
+    // the popover is on screen. This webview lives for the whole app
+    // session, and on Windows every distinct event a webview receives leaves
+    // its script behind in WebView2 for good. The chain block (every ~6 s)
+    // is not listened to at all: nothing here shows it. Hidden, it listens to none of them;
     // shown, it re-reads each one's current value and follows it until it
     // hides again (`attachLive` / `detachLive`).
     let liveUnlisteners: Array<() => void> = [];
@@ -273,13 +268,6 @@ export function useTrayPanelData(capturesEnabled: boolean) {
           if (generation === liveGeneration) setSnapshot(next);
         })
         .catch((error) => console.error("[TrayPanel] Failed to read snapshot:", error));
-      void invoke<{ blockNumber: number; isConnected: boolean }>("get_block_status")
-        .then((status) => {
-          if (generation !== liveGeneration) return;
-          setBlockNumber(status.blockNumber > 0 ? status.blockNumber : null);
-          setIsConnected(status.isConnected);
-        })
-        .catch((error) => console.error("[TrayPanel] Failed to read block status:", error));
       void invoke<string | null>("update_available_version")
         .then((version) => {
           if (generation === liveGeneration) setUpdateVersion(version ?? null);
@@ -308,13 +296,6 @@ export function useTrayPanelData(capturesEnabled: boolean) {
       })
         .then((un) => keep(generation, un))
         .catch((error) => console.error("[TrayPanel] remote upload listener failed:", error));
-
-      void listen<{ blockNumber: number; isConnected: boolean }>("block_number_updated", (event) => {
-        setBlockNumber(event.payload.blockNumber);
-        setIsConnected(event.payload.isConnected);
-      })
-        .then((un) => keep(generation, un))
-        .catch((error) => console.error("[TrayPanel] block listener failed:", error));
     };
 
     // Only poll while the popover is actually shown. The seed `refresh()` above
@@ -432,8 +413,6 @@ export function useTrayPanelData(capturesEnabled: boolean) {
     feed,
     captures,
     snapshot: liveSnapshot,
-    blockNumber,
-    isConnected,
     unreadCount,
     chatUnread,
     updateVersion,

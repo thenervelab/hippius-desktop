@@ -103,7 +103,8 @@ describe("UnderlineTabs", () => {
     render(<Harness />);
     const [on, off] = tabs();
     // Drive tokens follow the theme on their own, so there is no dark: twin.
-    expect(on).toHaveClass("text-drive-accent", "after:bg-drive-accent");
+    // The text is the link accent, which is lighter in dark mode so it reads.
+    expect(on).toHaveClass("text-drive-accent-link", "after:bg-drive-accent");
     expect(off).toHaveClass("text-drive-text-muted", "after:bg-transparent");
     expect(on).toHaveClass("after:h-0.5");
   });

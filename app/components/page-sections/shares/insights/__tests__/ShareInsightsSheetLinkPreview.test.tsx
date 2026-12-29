@@ -11,6 +11,7 @@ import {
   HIDDEN_DOTS,
   HIDE_LINK,
   LINK_COPIED,
+  WHOLE_LINK_NOTE,
   LINK_LOCKED_NOTE,
   LINK_NEEDS_PASSWORD,
   LINK_UNAVAILABLE_NOTE,
@@ -220,7 +221,8 @@ describe("Insights panel link", () => {
     const field = screen.getByTestId("insights-link");
     fireEvent.click(within(field).getByRole("button", { name: COPY_LINK }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(URL_FULL));
-    expect(toastSuccess).toHaveBeenCalledWith(LINK_COPIED);
+    // The key rides after "#", so the toast says to share all of it.
+    expect(toastSuccess).toHaveBeenCalledWith(LINK_COPIED, { description: WHOLE_LINK_NOTE });
     expect(screen.getAllByRole("button", { name: COPY_LINK })).toHaveLength(1);
     // A labelled button, not an icon.
     expect(within(field).getByRole("button", { name: COPY_LINK })).toHaveTextContent(COPY_LINK);

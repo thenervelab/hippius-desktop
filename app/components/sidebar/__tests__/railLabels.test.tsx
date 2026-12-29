@@ -34,7 +34,7 @@ import SettingsSidebar from "@/components/sidebar/SettingsSidebar";
 import { navSections } from "@/components/sidebar/NavData";
 import { sidebarCollapsedAtom } from "@/components/sidebar/sideBarAtoms";
 import { captureSupportedAtom } from "@/app/lib/capture/captureFlow";
-import { chatConfigAtom } from "@/app/lib/global-atoms/chatAtoms";
+import { chatConfigAtom, chatUnreadCountAtom } from "@/app/lib/global-atoms/chatAtoms";
 import { serverCapabilitiesAtom } from "@/app/lib/global-atoms/sharesAtoms";
 
 const mainItems = navSections.flatMap((s) => s.items);
@@ -104,5 +104,42 @@ describe("the Settings sidebar with a collapsed choice stored", () => {
     }
     expect(within(list).getByRole("button", { name: /Synced folders/ })).toHaveAttribute("aria-current", "page");
     expect(store.get(sidebarCollapsedAtom)).toBe(true);
+  });
+});
+
+// The Dock badge's count, inside the app too: on the Chat item, open or rail.
+describe("the Chat item's unread count", () => {
+  it("shows the count on the rail tile and reads it out", () => {
+    const store = railStore();
+    store.set(chatUnreadCountAtom, 3);
+    render(
+      <Provider store={store}>
+        <Sidebar />
+      </Provider>,
+    );
+    const chat = screen.getByRole("link", { name: /^Chat\s*, 3 unread$/ });
+    expect(within(chat).getByTestId("nav-badge")).toHaveTextContent("3");
+  });
+
+  it("shows it at the end of the open sidebar's row, capped at 99+", () => {
+    const store = railStore();
+    store.set(sidebarCollapsedAtom, false);
+    store.set(chatUnreadCountAtom, 120);
+    render(
+      <Provider store={store}>
+        <Sidebar />
+      </Provider>,
+    );
+    expect(screen.getByTestId("nav-badge")).toHaveTextContent("99+");
+  });
+
+  it("shows nothing at zero", () => {
+    render(
+      <Provider store={railStore()}>
+        <Sidebar />
+      </Provider>,
+    );
+    expect(screen.queryByTestId("nav-badge")).toBeNull();
+    expect(screen.getByRole("link", { name: "Chat" })).toBeInTheDocument();
   });
 });

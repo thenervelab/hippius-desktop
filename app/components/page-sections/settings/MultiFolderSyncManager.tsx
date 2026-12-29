@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAtomValue } from "jotai";
-import { invoke } from "@tauri-apps/api/core";
 import { FolderSync, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
@@ -30,7 +29,8 @@ import { Button } from "@/components/ui/button";
 import { appStore } from "@/lib/store/jotaiStore";
 
 import { AddLocalFolderDialog } from "./AddLocalFolderDialog";
-import { ExclusionsDialog, PauseSyncDialog, RemoveFolderDialog } from "./multi-folder-sync";
+import { ExclusionsDialog, RemoveFolderDialog } from "./multi-folder-sync";
+import { useFolderPause } from "./multi-folder-sync/useFolderPause";
 import { SettingGroup } from "./SettingRow";
 import type { RemoveFolderMode } from "./multi-folder-sync/RemoveFolderDialog";
 
@@ -47,7 +47,7 @@ const NO_REMOTE_FOLDERS: [] = [];
  * account that are not synced here are on Shared.
  */
 export default function MultiFolderSyncManager() {
-  const { polkadotAddress, getMnemonic } = useWalletAuth();
+  const { polkadotAddress } = useWalletAuth();
   const queryClient = useQueryClient();
   const driveStatuses = useAtomValue(driveStatusesAtom);
   const router = useRouter();
@@ -91,11 +91,6 @@ export default function MultiFolderSyncManager() {
 
   // Drive label whose exclusions are being edited, or null when closed.
   const [exclusionsLabel, setExclusionsLabel] = useState<string | null>(null);
-  const [pauseDialog, setPauseDialog] = useState<{
-    open: boolean;
-    folder: SyncFolder | null;
-  }>({ open: false, folder: null });
-  const [isPausing, setIsPausing] = useState(false);
 
   // ── Data loading ──────────────────────────────────────────────────────
 
@@ -187,41 +182,8 @@ export default function MultiFolderSyncManager() {
     }
   };
 
-  const handlePauseSync = async () => {
-    const folder = pauseDialog.folder;
-    if (!folder || !polkadotAddress) return;
-
-    setIsPausing(true);
-    try {
-      await invoke("pause_drive", { label: folder.id });
-      toast.success(`Sync paused for "${folder.folderName}"`);
-      // Status flips via the driveStatusesAtom reconciliation effect.
-    } catch (error) {
-      console.error("Failed to pause sync:", error);
-      toast.error("Couldn't pause syncing. Try again.");
-    } finally {
-      setIsPausing(false);
-      setPauseDialog({ open: false, folder: null });
-    }
-  };
-
-  const handleResumeSync = async (folder: SyncFolder) => {
-    if (!polkadotAddress) return;
-    try {
-      const mnemonic = (await getMnemonic()) ?? undefined;
-      await invoke("resume_drive", { label: folder.id, mnemonic });
-
-      // Per-drive Active status is emitted by Rust via the
-      // hcfs_drive_status_changed event — see useDriveStatuses.
-      // hasConfiguredDrivesAtom recomputes from that automatically.
-
-      toast.success(`Sync resumed for "${folder.folderName}"`);
-      // Status flips via the driveStatusesAtom reconciliation effect.
-    } catch (error) {
-      console.error("Failed to resume sync:", error);
-      toast.error("Couldn't resume syncing. Try again.");
-    }
-  };
+  // Pausing asks nothing first; its toast carries Resume.
+  const { pause: handlePauseSync, resume: handleResumeSync } = useFolderPause();
 
   // My Drive, inside the folder that was clicked: that is where a folder's
   // contents live. By its sync label, not its name: two folders with one
@@ -261,7 +223,7 @@ export default function MultiFolderSyncManager() {
           buildActions={(row) =>
             buildFolderActions(row, {
               onOpen: openFolder,
-              onPause: (folder) => setPauseDialog({ open: true, folder }),
+              onPause: (folder) => void handlePauseSync(folder),
               onResume: (folder) => void handleResumeSync(folder),
               onManageExclusions: (folder) => setExclusionsLabel(folder.id),
               onRemove: (folder, mode) =>
@@ -307,14 +269,6 @@ export default function MultiFolderSyncManager() {
         open={exclusionsLabel !== null}
         label={exclusionsLabel ?? undefined}
         onClose={() => setExclusionsLabel(null)}
-      />
-
-      <PauseSyncDialog
-        open={pauseDialog.open}
-        folderName={pauseDialog.folder?.folderName}
-        isPausing={isPausing}
-        onClose={() => setPauseDialog({ open: false, folder: null })}
-        onConfirm={handlePauseSync}
       />
     </>
   );

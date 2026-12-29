@@ -33,7 +33,7 @@ describe("the popover's menu, in the main window", () => {
   }
 
   it.each([
-    ["plans", "/drive-plans"],
+    ["plans", "/billing"],
     ["settings", "/settings"],
     ["support", "/support"],
     ["captures", "/captures"],

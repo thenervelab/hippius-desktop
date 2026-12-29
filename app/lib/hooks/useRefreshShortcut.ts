@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 import { isMacPlatform } from "@/app/lib/capture/shortcutLabel";
+import { modKeyHint } from "@/app/lib/utils/shortcutHint";
 
 /** Cmd or Ctrl and R reads the list on screen again, instead of reloading the window. */
 export function useRefreshShortcut(refresh: (() => void) | undefined): void {
@@ -23,5 +24,5 @@ export function useRefreshShortcut(refresh: (() => void) | undefined): void {
 
 /** The shortcut as a menu shows it. */
 export function refreshShortcutHint(mac: boolean = isMacPlatform()): string {
-  return mac ? "⌘R" : "Ctrl+R";
+  return modKeyHint("R", mac);
 }

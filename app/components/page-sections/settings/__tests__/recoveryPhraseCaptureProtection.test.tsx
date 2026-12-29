@@ -145,7 +145,7 @@ describe("RecoveryPhraseSettings capture protection", () => {
     render(<RecoveryPhraseSettings />);
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Back Up Recovery Seed" })
+      screen.getByRole("button", { name: "Back up recovery seed" })
     );
     await waitFor(() =>
       expect(
@@ -165,7 +165,7 @@ describe("RecoveryPhraseSettings capture protection", () => {
     walletMocks.getMnemonic.mockResolvedValue(PHRASE);
     const { unmount } = render(<RecoveryPhraseSettings />);
     fireEvent.click(
-      screen.getByRole("button", { name: "Back Up Recovery Seed" })
+      screen.getByRole("button", { name: "Back up recovery seed" })
     );
     await waitFor(() =>
       expect(

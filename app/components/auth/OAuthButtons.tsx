@@ -15,6 +15,7 @@ import type { OAuthProvider } from "@/app/lib/types/oAuth";
 import { LucideLoader2 } from "lucide-react";
 import * as Icons from "@/components/ui/icons";
 import { Button } from "@/components/ui/button";
+import { useIsOnline } from "@/app/lib/hooks/useIsOnline";
 
 interface OAuthButtonProps {
   provider: OAuthProvider;
@@ -214,13 +215,22 @@ export function OAuthButtonsGroup({
   disabled,
   hideAccessKey = false,
 }: OAuthButtonsGroupProps) {
+  // Offline, a provider's page cannot load in the browser, so its button
+  // waits for the connection instead of opening a page that fails.
+  const online = useIsOnline();
+  const providerDisabled = disabled || !online;
   return (
     <div
       className={cn("flex w-full flex-col gap-2.5", className)}
     >
-      <OAuthButton provider="apple" disabled={disabled} />
-      <OAuthButton provider="google" disabled={disabled} />
-      <OAuthButton provider="github" disabled={disabled} />
+      <OAuthButton provider="apple" disabled={providerDisabled} />
+      <OAuthButton provider="google" disabled={providerDisabled} />
+      <OAuthButton provider="github" disabled={providerDisabled} />
+      {!online && (
+        <p role="status" className="text-center text-body-04 text-drive-text-muted">
+          You&apos;re offline. Connect to the internet to sign in.
+        </p>
+      )}
 
       {!hideAccessKey && (
         <AccessKeyButton onClick={onAccessKeyClick} disabled={disabled} />

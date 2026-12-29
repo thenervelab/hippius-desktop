@@ -36,7 +36,7 @@ const CopyText: React.FC<CopyCellProps> = ({
     navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    toast.success(toastMessage ?? "Text Copied Successfully");
+    toast.success(toastMessage ?? "Copied");
   };
 
   return (

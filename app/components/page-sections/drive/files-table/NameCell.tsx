@@ -162,7 +162,7 @@ const FileStatusBadge: FC<{
   // bucketed value already; the snapshot may not have produced one yet
   // (indeterminate) in which case we omit it from the label.
   const renderPercent = (n: number | null) =>
-    n === null ? "" : `, ${n}%`;
+    n === null ? "" : ` ${n}%`;
 
   if (status === "excluded" || status === "hidden") {
     const isHidden = status === "hidden";
@@ -246,7 +246,7 @@ const FileStatusBadge: FC<{
           tone="progress"
           showLabel={false}
           size="sm"
-          tooltipContent="Successfully synced to the Hippius network."
+          tooltipContent="Synced"
         />
       </span>
     );

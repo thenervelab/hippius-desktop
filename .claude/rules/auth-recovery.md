@@ -20,7 +20,7 @@ Every path that RE-authenticates an existing account from a stored mnemonic — 
 
 ## Recovery phrases are canonical from the moment they enter
 
-Every phrase entering the app passes through `auth::mnemonic::canonical_phrase` (typed: login, `validate_mnemonic`, `restore_with_mnemonic`, the recovery-binding lookups) or `canonical_or_unchanged` (stored: the keychain read in `session_restore::identity_from_stored`, every server-blob open in `recovery.rs`) before it is derived, cached, stored or sealed: lower-case words, single spaces. The EVM signer refuses any other form, and the sealed blob carries the bytes the console derives its chat key from (`chat/keys.rs` hashes the sentence, not the seed). Master-file reads need nothing: hcfs's `recover_mnemonic` returns a parsed phrase. Pinned by `auth::mnemonic` tests, `tests/auth_commands.rs` (messy login and recovery lookup) and `recovery_phrases_are_canonical_before_use`.
+Every phrase entering the app passes through `auth::mnemonic::canonical_phrase` (typed: login, `restore_with_mnemonic`, the recovery-binding lookups) or `canonical_or_unchanged` (stored: the keychain read in `session_restore::identity_from_stored`, every server-blob open in `recovery.rs`) before it is derived, cached, stored or sealed: lower-case words, single spaces. The EVM signer refuses any other form, and the sealed blob carries the bytes the console derives its chat key from (`chat/keys.rs` hashes the sentence, not the seed). Master-file reads need nothing: hcfs's `recover_mnemonic` returns a parsed phrase. Pinned by `auth::mnemonic` tests, `tests/auth_commands.rs` (messy login and recovery lookup) and `recovery_phrases_are_canonical_before_use`.
 
 ## Signing the login challenge
 
