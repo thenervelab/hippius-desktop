@@ -1436,6 +1436,27 @@ fn handle_progress_snapshot(app: &AppHandle, mut snapshot: SyncSnapshot) {
     spawn_snapshot_emit(app.clone(), snapshot, seq);
 }
 
+/// The engine's connection changed: the one sync state follows it (offline,
+/// sign in), then the UI's connectivity banner is told.
+fn handle_health_changed(app: &AppHandle, health: &hcfs_client::engine::types::SyncEngineHealth) {
+    use tauri::Manager;
+    // From the payload, never `get_health()`: hcfs may hold its health lock
+    // while it calls the bridge.
+    let connection = crate::sync::sync_state::Connection::from_health(&health.status);
+    app.state::<crate::app_state::AppState>().sync_state.set_connection(connection);
+    crate::sync::sync_state::publish(app);
+    let _ = app.emit(events::CONNECTIVITY_CHANGED, health);
+}
+
+/// The server refused the session: the one sync state says "sign in", then
+/// the UI's sign-in prompt is told.
+fn handle_auth_required(app: &AppHandle, error: String) {
+    use tauri::Manager;
+    app.state::<crate::app_state::AppState>().sync_state.note_auth_required();
+    crate::sync::sync_state::publish(app);
+    let _ = app.emit(events::AUTH_RELOGIN_REQUIRED, events::AuthRequiredPayload { error });
+}
+
 impl SyncEventHandler for TauriSyncBridge {
     fn on_event(&self, event: SyncEvent) {
         let Some(app) = self.app() else { return };
@@ -1534,17 +1555,7 @@ impl SyncEventHandler for TauriSyncBridge {
                     http_status,
                 },
             ),
-            SyncEvent::HealthChanged { health } => {
-                // From the payload, never `get_health()`: hcfs may hold its
-                // health lock while it calls the bridge.
-                {
-                    use tauri::Manager;
-                    let connection = crate::sync::sync_state::Connection::from_health(&health.status);
-                    app.state::<crate::app_state::AppState>().sync_state.set_connection(connection);
-                }
-                crate::sync::sync_state::publish(&app);
-                let _ = app.emit(events::CONNECTIVITY_CHANGED, &health);
-            }
+            SyncEvent::HealthChanged { health } => handle_health_changed(&app, &health),
             SyncEvent::FolderRecovered { label } => handle_folder_recovered(&app, label),
             // A held mass delete and what became of a restore: surfaced to the
             // large-delete prompt once per change (see `sync::mass_delete_hold`).
@@ -1560,14 +1571,7 @@ impl SyncEventHandler for TauriSyncBridge {
             SyncEvent::ActivityUpdated { label } => {
                 let _ = app.emit(events::ACTIVITY_UPDATED, events::LabelPayload { label });
             }
-            SyncEvent::AuthRequired { error } => {
-                {
-                    use tauri::Manager;
-                    app.state::<crate::app_state::AppState>().sync_state.note_auth_required();
-                }
-                crate::sync::sync_state::publish(&app);
-                let _ = app.emit(events::AUTH_RELOGIN_REQUIRED, events::AuthRequiredPayload { error });
-            }
+            SyncEvent::AuthRequired { error } => handle_auth_required(&app, error),
             SyncEvent::ProgressSnapshot { snapshot } => handle_progress_snapshot(&app, snapshot),
         }
     }
