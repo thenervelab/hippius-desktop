@@ -184,7 +184,7 @@ export function MnemonicBackupDialog({
       setEncryptConfirm("");
     } catch (err) {
       console.error("Backup file save failed:", err);
-      toast.error("Failed to save encrypted backup. Please try again.");
+      toast.error("Couldn't save the backup. Try again.");
     } finally {
       setIsCreatingBackup(false);
     }

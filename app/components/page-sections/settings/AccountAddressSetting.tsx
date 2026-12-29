@@ -43,7 +43,7 @@ const AccountAddressSetting: React.FC = () => {
       resetRef.current = setTimeout(() => setCopied(false), 2000);
       toast.success("Address copied");
     } catch {
-      toast.error("Failed to copy address");
+      toast.error("Couldn't copy the address.");
     }
   };
 

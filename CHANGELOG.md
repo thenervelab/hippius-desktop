@@ -31,6 +31,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **Plainer words in a few more places.** Setting an unlock password says it opens your files on the web and your other devices, search shows "Recent uploads", and failed restarts, backups and copies say what to do next.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
 - **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.
 - **A file still uploading shows Move to Trash greyed out**, with "Available when the upload finishes" on hover, instead of "Delete (Syncing in progress...)".

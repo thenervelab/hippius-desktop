@@ -15,7 +15,7 @@ export function hostedRootMessage(host: HostedBy): string {
   if (host.kind === "fileProvider") {
     return `This folder is inside ${host.name}. Finder badges and “Share with Hippius” are unavailable here, and syncing waits for ${host.name} to download each file first.`;
   }
-  return `Finder may not show badges or “Share with Hippius” on ${host.name} — macOS treats that folder as special.`;
+  return `Finder may not show badges or “Share with Hippius” on ${host.name}, because macOS treats that folder as special.`;
 }
 
 export default function HostedRootNote({
