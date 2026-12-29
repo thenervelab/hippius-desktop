@@ -235,6 +235,13 @@ export function useTrayPanelData(capturesEnabled: boolean) {
       .catch((error) =>
         console.error("[TrayPanel] Failed to seed snapshot:", error),
       );
+    // The sync state too, so the line is right the first time the popover
+    // shows; a newer answer from `attachLive` or an event is never replaced.
+    void invoke<SyncStateReport | null>("get_sync_state")
+      .then((report) => {
+        if (report) setSyncState((current) => current ?? report);
+      })
+      .catch((error) => console.error("[TrayPanel] Failed to seed sync state:", error));
 
     // Live feeds: sync progress and direct uploads. Listened to only while
     // the popover is on screen. This webview lives for the whole app

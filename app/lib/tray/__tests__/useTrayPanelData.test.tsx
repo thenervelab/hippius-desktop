@@ -340,14 +340,18 @@ describe("useTrayPanelData live feeds follow visibility", () => {
     expect(result.current.snapshot.files.map((f) => f.path)).not.toContain("Captures/clip.mov");
   });
 
-  it("reads Rust's sync state when shown and follows its changes", async () => {
+  it("reads Rust's sync state at once, again when shown, and follows its changes", async () => {
     syncStateSeed = { state: { kind: "paused" }, lastSyncedAt: null, folders: [] };
     const { result } = renderHook(() => useTrayPanelData(flags.capture));
-    await waitFor(() => expect(focusHandler).not.toBeNull());
-    expect(result.current.syncState).toBeNull();
-
-    act(() => focusHandler?.({ payload: true }));
+    // Read once while hidden, like the snapshot, so the first show is right.
     await waitFor(() => expect(result.current.syncState?.state).toEqual({ kind: "paused" }));
+    await waitFor(() => expect(focusHandler).not.toBeNull());
+    // Hidden, it does not listen.
+    expect(eventHandlers.has("sync_state_changed")).toBe(false);
+
+    syncStateSeed = { state: { kind: "offline" }, lastSyncedAt: null, folders: [] };
+    act(() => focusHandler?.({ payload: true }));
+    await waitFor(() => expect(result.current.syncState?.state).toEqual({ kind: "offline" }));
 
     act(() => {
       eventHandlers.get("sync_state_changed")?.({
