@@ -82,6 +82,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - The bottom of the sidebar now says your files are end-to-end encrypted, above the app's version.
 - **Chat shows unread messages in the sidebar.** The Chat item and its rail tile carry the same count as the Dock, and the page is called Chat, as in the sidebar.
 - **The top bar shows where you are on Help and Notifications.** The "?" and the bell stay highlighted while their page is open. On very wide windows the top bar lines up with the page under it, and on short windows the collapsed sidebar fits every item.
+- **Point at the menu bar icon to see if you are synced.** Its tooltip now says Hippius Drive is up to date, how many files are syncing, or how many failed. On Linux the tray menu has a single Open item, and the menu bar window no longer shows a chain block number under an access-key account.
 
 ### Removed
 
