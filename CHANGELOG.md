@@ -93,13 +93,13 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
-- **Keyboard shortcuts shows every key.** The list under Help, Keyboard shortcuts no longer cuts off the keys at its right edge, and it uses the same dialog style as the rest of the app.
 - **Your Account Balance is never shown higher than it is.** Balances are now cut down to the cent instead of rounded, so $9.999 shows as $9.99, the same figure Drive on the web shows.
 - **A recording link you already copied keeps working when the server is slow to finish it.** Once the whole recording is uploaded, Hippius Drive keeps trying to finish the link in the background, even after a restart, instead of turning it off. You are told only if it really can't be finished.
 - **A move no longer hangs when you leave the folder.** If you went to another page while a move was asking about a name that is taken or a shared folder, the "Moving" message stayed for good; the move now ends without moving those items. A video you made fullscreen no longer leaves the window fullscreen when you go to the next file or close it, and a video card that cannot show a frame shows its icon instead of loading forever.
 - When two drives sync a file of the same name at the same time, each has its own row in the sync status, and Show in folder opens the right drive.
 - In the tray popover, pressing the three dots of a file again closes its menu, and an upload that finished while the popover was closed no longer shows a percentage when you open it again.
 - **Drive keeps using the fastest Hippius server for where you are.** Setting or changing your unlock password could tie the app to one region for good, even after you travelled or that region had a problem. It now goes back to choosing automatically, and search, browsing, favorites and share pages use the fastest region too, not always Europe.
+- **Keyboard shortcuts shows every key.** The list under Help, Keyboard shortcuts no longer cuts off the keys at its right edge, and it uses the same dialog style as the rest of the app.
 - **The outline around "+ New" is no longer cut off.** Moving to it with the keyboard draws a complete outline, on Back in Settings too, and picking something from its menu with the mouse no longer leaves an outline behind.
 - The links to the guide in the unlock password and encryption setup windows work again, instead of opening a page that no longer exists.
 - **Photos attach to support tickets again.** A photo over 1 MB is made smaller before it is sent, and a file that could not be attached now stays in the reply with the reason and Try again, instead of disappearing.
