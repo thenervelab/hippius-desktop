@@ -14,6 +14,7 @@ import {
 import { withClearDrives } from "@/app/lib/drive/unclearDrive";
 import { requestUploadDialog, requestUploadPicker } from "@/app/lib/drive/uploadDialogRequest";
 import { useOsDropTarget } from "@/app/lib/drive/useOsDropTarget";
+import { useUploadTargetState, type UploadTargetState } from "@/app/lib/drive/uploadTargets";
 import type { PageContextActions } from "@/app/lib/global-atoms/contextMenuAtoms";
 import { fileDetailsPanelAtom } from "@/app/lib/global-atoms/fileDetailsAtoms";
 import { driveStatusesAtom, triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
@@ -37,6 +38,7 @@ import { useDriveUploadRoom } from "@/components/page-sections/drive/drive-conta
 import { useDriveViewMode } from "@/components/page-sections/drive/drive-container/useDriveViewMode";
 import { DriveIndexerBanner } from "@/components/page-sections/drive/driveIndexerStatus";
 import { AddLocalFolderDialog } from "@/components/page-sections/settings/AddLocalFolderDialog";
+import { SYNC_FOLDER_LABEL, UPLOAD_FILE_LABEL } from "@/components/page-sections/drive/uploadActions";
 import { Button } from "@/components/ui/button";
 import { SyncConnectivityAlert } from "@/components/ui/SyncConnectivityAlert";
 
@@ -150,12 +152,14 @@ export default function OverviewFiles() {
   }, [fit.count, rows.length, hasMore, isLoadingMore, loadMore]);
   const moreThanShown = rows.length > shown.length || hasMore;
 
+  // With no drive anywhere, the first file goes into a synced folder.
+  const targets = useUploadTargetState();
   const filtered = activeFilters.length > 0;
   const isNew =
     !recent.isLoading && !recent.error && !filtered && rows.length === 0 && !recent.hasMore;
   let body: ReactNode;
   if (isNew) {
-    body = <NoFiles onSyncFolder={syncFolder} blocked={isStorageFull} />;
+    body = <NoFiles onSyncFolder={syncFolder} blocked={isStorageFull} targets={targets} />;
   } else {
     body = (
       <DriveContent
@@ -244,36 +248,47 @@ export default function OverviewFiles() {
 
 /**
  * A new account: one line, and the way to the first file. Uploading needs no
- * folder synced here: the upload picker offers the drives online too.
+ * folder synced here (the upload picker offers the drives online too), but it
+ * needs a drive: with none anywhere, the way in is Sync a folder, by its
+ * button or by dropping a folder on the window, which opens the same dialog.
+ * Upload comes back once a drive exists.
  */
 function NoFiles({
   onSyncFolder,
   blocked,
+  targets,
 }: {
   onSyncFolder: () => Promise<void>;
   blocked: boolean;
+  targets: UploadTargetState;
 }) {
-  // The right-click menu keeps its uploads and Sync a Folder while there are no rows.
+  const noDrive = targets === "none";
+  // The right-click menu keeps its uploads and Sync a Folder while there are
+  // no rows; with no drive, only Sync a Folder, which is what works.
   const actions = useMemo<PageContextActions>(
     () => ({
-      onUploadFile: requestUploadDialog,
+      onUploadFile: noDrive ? undefined : requestUploadDialog,
       onSyncFolder: () => void onSyncFolder(),
       uploadsBlocked: blocked,
     }),
-    [onSyncFolder, blocked],
+    [onSyncFolder, blocked, noDrive],
   );
   usePageContextActions(actions);
   return (
     <div className="flex min-h-[260px] flex-col items-center justify-center gap-4 px-4 py-16 text-center">
       <p className="text-body-02 text-drive-text">Files from all your devices show up here</p>
-      <Button
-        variant="primary"
-        size="compact"
-        disabled={blocked}
-        onClick={requestUploadDialog}
-      >
-        Upload files
-      </Button>
+      {noDrive ? (
+        <div className="flex flex-col items-center gap-2">
+          <Button variant="primary" size="compact" disabled={blocked} onClick={() => void onSyncFolder()}>
+            {SYNC_FOLDER_LABEL}
+          </Button>
+          <p className="text-body-04 text-drive-text-muted">Or drop a folder here</p>
+        </div>
+      ) : (
+        <Button variant="primary" size="compact" disabled={blocked} onClick={requestUploadDialog}>
+          {UPLOAD_FILE_LABEL}
+        </Button>
+      )}
     </div>
   );
 }

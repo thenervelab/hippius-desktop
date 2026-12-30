@@ -10,12 +10,13 @@ const tauri = await vi.hoisted(async () => {
 vi.mock("@tauri-apps/api/core", () => tauri.core);
 vi.mock("@tauri-apps/api/event", () => tauri.event);
 vi.mock("@/app/lib/featureFlags", () => ({ SCREEN_CAPTURE_ENABLED: true }));
+const platform = vi.hoisted(() => ({ mac: true }));
 vi.mock("@/app/lib/capture/shortcutLabel", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/lib/capture/shortcutLabel")>()),
-  isMacPlatform: () => true,
+  isMacPlatform: () => platform.mac,
 }));
 
-import CaptureSettings from "../CaptureSettings";
+import CaptureSettings, { MACOS_PERMISSION_LINE } from "../CaptureSettings";
 import { captureRecordingNoteAtom, captureSupportedAtom, captureSurfacesAtom } from "@/app/lib/capture/captureFlow";
 import type { CaptureDriveStatus, CaptureSurfaces } from "@/app/lib/tauri/capture";
 
@@ -73,6 +74,7 @@ beforeEach(() => {
     systemAudio: false,
   }));
   accelerator = DEFAULT;
+  platform.mac = true;
 });
 
 describe("the capture shortcut recorder", () => {
@@ -247,6 +249,22 @@ describe("the capture card's recording row", () => {
     setup(null);
     await screen.findByText("Capture folder");
     expect(screen.queryByText("Screen recording")).toBeNull();
+  });
+});
+
+describe("the screen recording permission row", () => {
+  // macOS 15 asks again now and then; without a word it reads as a lost permission.
+  it("says on a Mac that macOS asks again", async () => {
+    setup();
+    expect(await screen.findByText("Screen recording permission")).toBeInTheDocument();
+    expect(screen.getByText(MACOS_PERMISSION_LINE)).toBeInTheDocument();
+  });
+
+  it("is absent away from a Mac", async () => {
+    platform.mac = false;
+    setup();
+    await screen.findByText("Capture folder");
+    expect(screen.queryByText("Screen recording permission")).toBeNull();
   });
 });
 

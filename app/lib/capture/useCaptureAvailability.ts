@@ -7,9 +7,9 @@ import { captureSupportedAtom, captureSupportKnownAtom } from "./captureFlow";
  *
  * Two halves: the build carries capture (`SCREEN_CAPTURE_ENABLED`) and Rust
  * says this platform has it on this lane (`capture_support`, which reads
- * `capture::rollout`; set by `CaptureHost`). Production ships capture to
- * macOS only, so the flag alone would show Windows and Linux users capture
- * entries that do nothing.
+ * `capture::rollout`; set by `CaptureHost`). Rust can hold a platform back
+ * on a lane, or find this computer cannot capture, so the flag alone could
+ * show capture entries that do nothing.
  *
  * - `unknown`: Rust has not answered yet. Hide capture UI, but do not
  *   redirect or reset away from it: on a computer that captures, the answer

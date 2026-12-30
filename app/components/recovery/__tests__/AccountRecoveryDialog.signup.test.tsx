@@ -22,9 +22,27 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-vi.mock("@/app/lib/wallet-auth-context", () => ({
-  useWalletAuth: () => ({ authType: "oauth" }),
+const wallet = vi.hoisted(() => ({
+  authType: "oauth" as "oauth" | "mnemonic",
+  getMnemonic: vi.fn(),
+  address: "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty",
 }));
+vi.mock("@/app/lib/wallet-auth-context", () => ({
+  useWalletAuth: () => ({
+    authType: wallet.authType,
+    getMnemonic: wallet.getMnemonic,
+    polkadotAddress: wallet.address,
+    logout: vi.fn(),
+  }),
+}));
+const ADDRESS = wallet.address;
+
+const backupMocks = vi.hoisted(() => ({ markRecoverySeedSaved: vi.fn() }));
+vi.mock("@/app/lib/utils/recoverySeedBackup", () => backupMocks);
+vi.mock("@/app/lib/hooks/useMainWindowCaptureProtection", () => ({
+  useMainWindowCaptureProtection: vi.fn(),
+}));
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const recoveryMocks = vi.hoisted(() => ({
   recoverMnemonic: vi.fn(),
@@ -179,5 +197,85 @@ describe("AccountRecoveryDialog — Signup branch after a refused seal", () => {
     expect(
       screen.getByPlaceholderText("Create a strong password")
     ).toBeInTheDocument();
+  });
+});
+
+describe("AccountRecoveryDialog: the seed, once, after the first password", () => {
+  const PHRASE = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima";
+
+  beforeEach(() => {
+    wallet.authType = "oauth";
+    wallet.getMnemonic.mockReset();
+    backupMocks.markRecoverySeedSaved.mockReset();
+    backupMocks.markRecoverySeedSaved.mockResolvedValue({ savedAt: 1 });
+    recoveryMocks.sealAndUploadMnemonic.mockResolvedValue(undefined);
+  });
+
+  it("says the seed comes next", () => {
+    renderSignupDialog();
+    expect(screen.getByText(/You'll see the seed next/)).toBeInTheDocument();
+  });
+
+  it("shows the seed after the password is saved, and records it as saved on Continue", async () => {
+    wallet.getMnemonic.mockResolvedValue(PHRASE);
+    const store = renderSignupDialog();
+    await fillAndSave();
+
+    expect(await screen.findByRole("heading", { name: "Save your recovery seed" })).toBeInTheDocument();
+    expect(screen.getByText("juliet")).toBeInTheDocument();
+    // Still the setup gate: the password is set, the seed step is up.
+    expect(store.get(activeRecoveryCheckAtom)).toEqual(signupCheck);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "I saved my recovery seed safely" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(backupMocks.markRecoverySeedSaved).toHaveBeenCalledWith(ADDRESS);
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toBeNull());
+    expect(screen.queryByText("juliet")).not.toBeInTheDocument();
+  });
+
+  it("goes on without recording anything on Not now", async () => {
+    wallet.getMnemonic.mockResolvedValue(PHRASE);
+    const store = renderSignupDialog();
+    await fillAndSave();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toBeNull());
+    expect(backupMocks.markRecoverySeedSaved).not.toHaveBeenCalled();
+  });
+
+  it("does not hold up setup when recording the save fails", async () => {
+    wallet.getMnemonic.mockResolvedValue(PHRASE);
+    backupMocks.markRecoverySeedSaved.mockRejectedValue({ kind: "Database", message: "locked" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const store = renderSignupDialog();
+    await fillAndSave();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: "I saved my recovery seed safely" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toBeNull());
+    // The warning names the failure, never the words.
+    await waitFor(() => expect(warn).toHaveBeenCalled());
+    for (const call of warn.mock.calls) expect(JSON.stringify(call)).not.toContain("juliet");
+    warn.mockRestore();
+  });
+
+  it("goes straight on when the seed cannot be read", async () => {
+    wallet.getMnemonic.mockResolvedValue(null);
+    const store = renderSignupDialog();
+    await fillAndSave();
+
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toBeNull());
+    expect(screen.queryByRole("heading", { name: "Save your recovery seed" })).not.toBeInTheDocument();
+  });
+
+  it("never shows it to an access-key account, which typed it to sign in", async () => {
+    wallet.authType = "mnemonic";
+    const store = renderSignupDialog();
+    expect(screen.queryByText(/You'll see the seed next/)).not.toBeInTheDocument();
+    await fillAndSave();
+
+    await waitFor(() => expect(store.get(activeRecoveryCheckAtom)).toBeNull());
+    expect(wallet.getMnemonic).not.toHaveBeenCalled();
   });
 });

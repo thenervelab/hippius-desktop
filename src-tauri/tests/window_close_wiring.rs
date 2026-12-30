@@ -1,13 +1,20 @@
-//! Closing the main window on Linux/Windows must actually quit the process.
+//! What closing the main window does, on every platform.
 //!
-//! Staging called `prevent_close()` on every platform, then `exit(0)` from
-//! inside the GTK/WebKit `CloseRequested` handler. That is a known
+//! Note: closing the window used to quit the app on Linux and Windows. It now
+//! hides to the tray there too, as it always did on macOS, wherever a tray
+//! icon is shown to bring it back (Windows always; Linux while a
+//! StatusNotifierItem host runs, `app_lifecycle::tray_host`), so syncing goes
+//! on. Only a Linux desktop with no tray still quits on close.
+//!
+//! What must never come back is cancelling the close and THEN exiting:
+//! staging once called `prevent_close()` on every platform, then `exit(0)`
+//! from inside the GTK/WebKit `CloseRequested` handler. That is a known
 //! re-entrancy trap: the chrome vanishes and `/usr/bin/Hippius` stays in
-//! state S at 0% CPU (H-003). The hidden `tray-panel` webview (prewarmed
-//! even on Linux, where the popover is unused) can keep the event loop
-//! alive if `exit(0)` never finishes.
-//!
-//! macOS is the exception: red-X hides to tray, so it *must* `prevent_close`.
+//! state S at 0% CPU (H-003). So a cancelled close only hides the window and
+//! returns, and the quit path (no tray) never cancels. The hidden
+//! `tray-panel` webview (prewarmed even on Linux, where the popover is
+//! unused) can keep the event loop alive if `exit(0)` never finishes, so the
+//! quit path destroys it first.
 
 /// Brace-matched body of the item whose signature contains `sig`.
 fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
@@ -33,10 +40,9 @@ fn main_src() -> String {
     std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).expect("read main.rs")
 }
 
-/// The handler must act only on the `main` window. The label guard used to
-/// matter only for hide-to-tray; now that the non-macOS arm quits the
-/// process, dropping it would make dismissing the tray popover (its own
-/// `CloseRequested`) kill the app.
+/// The handler must act only on the `main` window. Dropping the label guard
+/// would make dismissing the tray popover (its own `CloseRequested`) hide or,
+/// with no tray, kill the app.
 #[test]
 fn close_handler_only_acts_on_the_main_window() {
     let src = main_src();
@@ -56,8 +62,8 @@ fn close_handler_only_acts_on_the_main_window() {
 }
 
 /// `prevent_close` then exit on Linux/Windows is the H-003 trap. Outside the
-/// macOS hide-to-tray arm, a cancelled close may only hide the window during
-/// a capture and return: it must never reach the quit path.
+/// macOS arm, a cancelled close may only hide the window (to the tray, or
+/// during a capture) and return: it must never reach the quit path.
 #[test]
 fn prevent_close_never_leads_to_exit_off_macos() {
     let src = main_src();
@@ -97,8 +103,9 @@ fn prevent_close_never_leads_to_exit_off_macos() {
     }
 }
 
-/// The non-macOS close path must destroy the tray panel *before* exit so a
-/// prewarmed hidden webview cannot keep the event loop alive.
+/// The non-macOS quit path (a Linux desktop with no tray) must destroy the
+/// tray panel *before* exit so a prewarmed hidden webview cannot keep the
+/// event loop alive.
 #[test]
 fn linux_windows_close_destroys_the_tray_panel_then_exits() {
     let src = main_src();
@@ -141,4 +148,53 @@ fn quit_desktop_destroys_panel_before_exit() {
         "destroy the tray panel BEFORE exit(0), or the hidden webview can \
          keep the process in state S after the main window is gone",
     );
+}
+
+/// Off macOS the close hides only where a tray icon can bring the window
+/// back: the hide is gated on `tray_host::is_shown` (or a capture), and the
+/// quit path is what is left when neither holds.
+#[test]
+fn off_macos_a_close_hides_to_the_tray_only_where_one_is_shown() {
+    let src = main_src();
+    let body = fn_body(&src, "pub fn on_window_event(");
+    let not_macos_at = body
+        .find("#[cfg(not(target_os = \"macos\"))]")
+        .expect("on_window_event has a non-macOS arm");
+    let rest = &body[not_macos_at..];
+
+    let tray_at = rest.find("tray_host::is_shown(").expect("the hide asks whether a tray icon is shown");
+    let cancel_at = rest.find("prevent_close()").expect("the hide cancels the close");
+    let quit_at = rest.find("quit_desktop").expect("no tray still quits");
+    assert!(tray_at < cancel_at && cancel_at < quit_at, "decide, hide, and only then the quit");
+    assert!(
+        rest[..cancel_at].contains("mid_capture ||"),
+        "a capture still hides the window whether or not a tray is shown",
+    );
+}
+
+/// Every close that hides the window gives the one-time "still running"
+/// notice, on macOS too, and it comes after the hide.
+#[test]
+fn every_hide_gives_the_one_time_notice() {
+    let src = main_src();
+    let body = fn_body(&src, "pub fn on_window_event(");
+    let macos_at = body.find("#[cfg(target_os = \"macos\")]").expect("macOS arm");
+    let not_macos_at = body.find("#[cfg(not(target_os = \"macos\"))]").expect("non-macOS arm");
+    for arm in [&body[macos_at..not_macos_at], &body[not_macos_at..]] {
+        let hide_at = arm.find(".hide()").expect("the arm hides the window");
+        let notice_at = arm.find("close_notice::on_window_hidden(").expect("the arm gives the notice");
+        assert!(hide_at < notice_at, "the notice follows the hide");
+    }
+}
+
+/// The window lifecycle state is managed on the builder, before any window
+/// exists: the close handler reads it, and a missing state would read as "no
+/// tray" (quit) on every platform.
+#[test]
+fn the_lifecycle_state_is_managed_on_the_builder() {
+    let src = main_src();
+    let builder = src.find("let builder = Builder::default()").expect("builder");
+    let manage = src.find(".manage(crate::app_lifecycle::Lifecycle::new(").expect("managed");
+    let plugins = src[builder..].find(".plugin(").expect("plugins") + builder;
+    assert!(builder < manage && manage < plugins, "managed at the top of the builder chain");
 }

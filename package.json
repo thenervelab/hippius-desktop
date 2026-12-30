@@ -119,7 +119,14 @@
       "mocha>glob": "14.0.8",
       "archiver-utils>glob": "14.0.8",
       "mocha>serialize-javascript": "7.1.5",
-      "@typescript-eslint/typescript-estree>minimatch": "11.0.10"
+      "@typescript-eslint/typescript-estree>minimatch": "11.0.25",
+      "fast-csv": "5.0.9",
+      "@fast-csv/parse": "5.0.9",
+      "@fast-csv/format": "5.0.9",
+      "semver@6": "6.3.2",
+      "semver@7": "7.8.6",
+      "minimatch@11": "11.0.25",
+      "parse5@7": "8.1.1"
     }
   }
 }

@@ -542,6 +542,12 @@ tauri-plugin-single-instance = { version = "2.0.0", features = ["deep-link"] }
 # only (global-hotkey's backend is x11rb, pure Rust, nothing new to build or
 # install); a Wayland session uses the GlobalShortcuts portal instead.
 tauri-plugin-global-shortcut = "2"
+# Open at login (`app_lifecycle::open_at_login`): a Launch Agent on macOS,
+# the user's Run key on Windows, an XDG autostart entry on Linux, each
+# starting the app with `--hidden`. Driven from Rust only; no webview is
+# granted its permissions. Apache-2.0 OR MIT (tauri-apps plugins-workspace);
+# its one new dependency, auto-launch, is MIT.
+tauri-plugin-autostart = "2.7"
 
 [target."cfg(any(windows, target_os = \"linux\"))".dependencies]
 # The capture card's picture dragged into another app as the file itself

@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
 import ProgressBar from "./ProgressBar";
 import { OnboardingScreen, pillSlots } from "./onboardingData";
 import type { OnboardingAccountFacts } from "./useOnboardingFacts";
+import FirstFolderRow from "./FirstFolderRow";
+import type { FirstFolderStep } from "./useFirstFolderStep";
 
 interface OnboardingLeftPanelProps {
   screen: OnboardingScreen;
@@ -17,6 +19,8 @@ interface OnboardingLeftPanelProps {
   isFirstPanel: boolean;
   handlePrevious: () => void;
   handleNext: () => void;
+  /** The first folder, drawn on the screen whose extra is `firstFolder`. */
+  firstFolder?: FirstFolderStep;
 }
 
 /** grid-cols-N for the pill row: one row of equal cells, whatever the count. */
@@ -35,6 +39,7 @@ const OnboardingLeftPanel = ({
   isFirstPanel,
   handlePrevious,
   handleNext,
+  firstFolder,
 }: OnboardingLeftPanelProps) => {
   const slots = pillSlots(screen, facts);
   const FeatureIcon = screen.featureIcon;
@@ -71,6 +76,9 @@ const OnboardingLeftPanel = ({
               </span>
             </div>
           )}
+
+          {/* The first drive's folder, for an account with no drive yet */}
+          {screen.extra === "firstFolder" && firstFolder && <FirstFolderRow step={firstFolder} />}
 
           {/* Recovery seed reminder: only an access-key account has a seed to keep */}
           {screen.extra === "accessKeySeedNote" && facts.isAccessKeyAccount && (

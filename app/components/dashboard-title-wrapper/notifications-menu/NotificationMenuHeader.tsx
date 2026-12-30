@@ -1,5 +1,7 @@
 "use client";
 
+import * as Menubar from "@radix-ui/react-menubar";
+
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select/Select";
 
@@ -24,7 +26,15 @@ interface NotificationMenuHeaderProps {
   bulkActionsDisabled?: boolean;
 }
 
-/** The head: the title, then the category filter and the two bulk actions. */
+/** A highlighted action looks hovered, as the menu moves focus without a ring. */
+const ACTION_HIGHLIGHT = "data-[highlighted]:bg-drive-row-active";
+
+/**
+ * The head: the title, then the category filter and the two bulk actions.
+ *
+ * The two actions are menu items, so the arrow keys reach them like the rows
+ * below (a menu takes no Tab). Mark all as read keeps the menu open.
+ */
 const NotificationMenuHeader: React.FC<NotificationMenuHeaderProps> = ({
   activeCategory,
   onCategoryChange,
@@ -39,26 +49,37 @@ const NotificationMenuHeader: React.FC<NotificationMenuHeaderProps> = ({
 
       <div className="flex min-w-0 items-center gap-1">
         {onMarkAllRead && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="mini"
-            onClick={onMarkAllRead}
+          <Menubar.Item
+            asChild
             disabled={bulkActionsDisabled}
+            onSelect={(event) => {
+              event.preventDefault();
+              onMarkAllRead();
+            }}
           >
-            Mark all as read
-          </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="mini"
+              className={ACTION_HIGHLIGHT}
+              disabled={bulkActionsDisabled}
+            >
+              Mark all as read
+            </Button>
+          </Menubar.Item>
         )}
         {onClearAll && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="mini"
-            onClick={onClearAll}
-            disabled={bulkActionsDisabled}
-          >
-            Clear all
-          </Button>
+          <Menubar.Item asChild disabled={bulkActionsDisabled} onSelect={onClearAll}>
+            <Button
+              type="button"
+              variant="ghost"
+              size="mini"
+              className={ACTION_HIGHLIGHT}
+              disabled={bulkActionsDisabled}
+            >
+              Clear all
+            </Button>
+          </Menubar.Item>
         )}
         <Select
           ariaLabel="Category"

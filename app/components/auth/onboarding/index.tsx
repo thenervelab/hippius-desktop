@@ -4,6 +4,7 @@ import React, { useState, useRef } from "react";
 import { AnimatePresence, motion, type Transition } from "framer-motion";
 import { ONBOARDING_SCREENS, visibleScreens } from "./onboardingData";
 import { useOnboardingFacts } from "./useOnboardingFacts";
+import { useFirstFolderStep } from "./useFirstFolderStep";
 import { setOnboardingDone } from "@/app/lib/helpers/onboardingDb";
 import AuthTitleBar from "@/components/auth/AuthTitleBar";
 import { AUTH_BACKDROP_CLASS } from "@/components/auth/authBackdrop";
@@ -48,6 +49,7 @@ const Onboarding: React.FC<{
   const [panelIndex, setCurrentPanelIndex] = useState(0);
   const directionRef = useRef(1); // tracks last navigation direction for animation
   const facts = useOnboardingFacts();
+  const firstFolder = useFirstFolderStep();
   const screens = visibleScreens(ONBOARDING_SCREENS, facts);
   // Rust's capture answer can only shorten the list; keep the index on it.
   const currentPanelIndex = Math.min(panelIndex, screens.length - 1);
@@ -64,6 +66,9 @@ const Onboarding: React.FC<{
   };
 
   const handleNext = async () => {
+    // Leaving the Sync step keeps the first folder's answer; a folder Rust
+    // refuses keeps the step on screen with the reason.
+    if (currentScreen.extra === "firstFolder" && !(await firstFolder.commit())) return;
     if (!isLastPanel) {
       directionRef.current = 1;
       setCurrentPanelIndex(currentPanelIndex + 1);
@@ -125,6 +130,7 @@ const Onboarding: React.FC<{
                   isFirstPanel={isFirstPanel}
                   handlePrevious={handlePrevious}
                   handleNext={handleNext}
+                  firstFolder={firstFolder}
                 />
               </motion.div>
             </AnimatePresence>
