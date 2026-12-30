@@ -31,6 +31,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **Closing the window keeps Hippius syncing on Windows and Linux.** The close button now hides the window to the tray, as it already did on macOS, so uploads, link alerts and the capture shortcuts keep working. The first time, a notification says Hippius is still running and how to quit. On a Linux desktop that shows no tray icons, closing the window still quits.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
 - **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.
 - **A file still uploading shows Move to Trash greyed out**, with "Available when the upload finishes" on hover, instead of "Delete (Syncing in progress...)".
