@@ -31,13 +31,13 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
-- **Plainer words in a few more places.** Setting an unlock password says it opens your files on the web and your other devices, search shows "Recent uploads", and failed restarts, backups and copies say what to do next.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
 - **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.
 - **A file still uploading shows Move to Trash greyed out**, with "Available when the upload finishes" on hover, instead of "Delete (Syncing in progress...)".
 - **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, and in dark mode the icon of the page you are on is the same deeper blue as on the web.
 - **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
+- **Plainer words in a few more places.** Setting an unlock password says it opens your files on the web and your other devices, search shows "Recent uploads", and failed restarts, backups and copies say what to do next.
 - **Dropping files on Overview, My Drive or Shared opens the short upload dialog.** What you dropped is already in it, ready to check or trim, with the drive in "Upload to" set to the one you last uploaded to, the same dialog Upload files and Upload folder open from the New menu. A drive shared with you as Viewer is no longer offered there, since files put in it would be refused.
 - **Settings always shows its full sidebar, and the version sits beside "End-to-end encrypted".** Settings no longer collapses to a rail, so the sidebar toggle is hidden there and your Drive sidebar choice comes back untouched when you leave. At the foot of the sidebar the version (for example v0.6.28) is now on the same line as the encryption note.
 - **The collapsed sidebar shows each item's name under its icon.** The same names as the open sidebar, on up to two lines, in Settings too. It is wide enough for the Mac window buttons, which no longer hang over the page, and Back and Search in Settings are full size. Your storage shows as a small ring with the percent used.
