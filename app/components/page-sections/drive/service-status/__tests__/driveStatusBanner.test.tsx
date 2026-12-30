@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 vi.mock("@/app/lib/hooks/useDriveServiceStatus", () => ({ useDriveServiceStatus: () => ({ data: undefined }) }));
 const overview = { source: "none" as string, overDisplay: null as string | null };
 vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({ useStorageOverview: () => ({ data: overview }) }));
+const subscription = { data: undefined as Record<string, unknown> | undefined };
+vi.mock("@/app/lib/hooks/api/useDriveSubscription", () => ({ useDriveSubscription: () => subscription }));
 
 import DriveStatusBanner, { StatusBanner } from "../DriveStatusBanner";
 import type { DriveStatusBanner as Content } from "../driveStatusBannerState";
@@ -58,5 +60,19 @@ describe("DriveStatusBanner", () => {
     overview.source = "subscription";
     render(<DriveStatusBanner />);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  // A plan that ended over the free storage: the banner names the day the
+  // files over it are deleted, from the subscription's own dates.
+  it("names the deletion day once the plan has ended", () => {
+    overview.source = "free";
+    overview.overDisplay = "4.2 GB over";
+    subscription.data = { active: false, period_end: "2026-01-01T12:00:00Z" };
+    render(<DriveStatusBanner />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /You have until Jan 31, 2026 to download files or pick a plan\. After that, files over the free 10 GB are deleted\./,
+    );
+    overview.overDisplay = null;
+    subscription.data = undefined;
   });
 });
