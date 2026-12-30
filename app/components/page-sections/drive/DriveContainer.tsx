@@ -40,8 +40,9 @@ const DriveContainer: FC = () => {
     route,
     browsedDrive,
   });
-  const { formattedStorageSize, displayedFileCount } = useDriveHeaderStats({
+  const driveTotals = useDriveHeaderStats({
     activeSyncFolderLabel: route.activeSyncFolderLabel,
+    onlineDriveLabel: route.isRemoteRoot ? route.activeRemoteLabel : null,
     sources,
   });
   const setup = useDriveSetup({ sources, route });
@@ -81,8 +82,7 @@ const DriveContainer: FC = () => {
         <DriveView
           viewMode={viewMode}
           onViewModeChange={handleViewModeChange}
-          formattedStorageSize={formattedStorageSize}
-          displayedFileCount={displayedFileCount}
+          driveTotals={driveTotals}
           sources={sources}
           route={route}
           browsedDrive={browsedDrive}
