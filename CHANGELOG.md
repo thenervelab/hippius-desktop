@@ -36,7 +36,6 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
-- **New share links last 7 days, and screenshot and recording links never expire, unless you choose otherwise.** The Share link dialog now starts on 7 days instead of 1 day. Links made after a capture or with Copy link no longer expire after 30 days; pick 1 day, 7 days or 30 days in Settings, General, Links expire after.
 - **Closing the window keeps Hippius syncing on Windows and Linux.** The close button now hides the window to the tray, as it already did on macOS, so uploads, link alerts and the capture shortcuts keep working. The first time, a notification says Hippius is still running and how to quit. On a Linux desktop that shows no tray icons, closing the window still quits.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
 - **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.
@@ -56,6 +55,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Easier with a keyboard or screen reader.** Tab first offers "Skip to content", search keeps Tab inside it and puts you back where you were when it closes, and a screen reader hears the highlighted result. Shortcuts no longer open search or the New menu behind a menu that is already open.
 - **Upload files and Upload folder from My Drive open the short dialog.** Choose or drop what to upload, and it goes to the drive you uploaded to last, or pick another under "Upload to". No more browsing folders first.
 - **Switching how your plan is paid now takes two clear steps.** Switch payment cancels the subscription you pay for today, and once it ends a banner lets you subscribe again with a card or your Account Balance. You never pay for two plans at once, and a reminder tells you when it is time for the second step.
+- **New share links last 7 days, and screenshot and recording links never expire, unless you choose otherwise.** The Share link dialog now starts on 7 days instead of 1 day. Links made after a capture or with Copy link no longer expire after 30 days; pick 1 day, 7 days or 30 days in Settings, General, Links expire after.
 - **Settings look like Settings on drive.hippius.com.** Each group is an open band with its name in blue over it, and every switch or button sits right beside what it changes instead of across the window.
 - **Storage & Plan looks like it does on drive.hippius.com.** How full your plan is sits beside your Account Balance, which says how long it keeps your plan going, then the plans, then your payments with how your plan is paid and when it renews.
 - **A capture card whose link failed says so.** It reads "Link failed" instead of "Uploaded" beside "won't open", and Retry, which makes a new link, is its main button.
