@@ -21,13 +21,13 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
-- **A new account starts with a Hippius Drive folder.** Setup offers a Hippius Drive folder in your home folder, filled in, with Change to put it somewhere else and Not now to skip it. Once your unlock password is set it becomes your first synced drive, so Upload, the tray and dropping files on the window have somewhere to go from the start. Accounts that already have a drive see nothing new.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
 - **Open Drive on the web from the account menu.** The menu is laid out like the one on drive.hippius.com: who is signed in, Theme, Settings, Open Drive on the web, then Sign out. Check for updates and the beta channel are in Settings, Updates. Your account address, with Copy and View on Hipstats, is now in Settings, Security.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
+- **A new account starts with a Hippius Drive folder.** Setup offers a Hippius Drive folder in your home folder, filled in, with Change to put it somewhere else and Not now to skip it. Once your unlock password is set it becomes your first synced drive, so Upload, the tray and dropping files on the window have somewhere to go from the start. Accounts that already have a drive see nothing new.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
 
 ### Changed
