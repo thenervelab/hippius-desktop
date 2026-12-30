@@ -8,6 +8,7 @@ import type { DriveSharing } from "@/app/lib/hooks/useOwnedDriveSharing";
 import { driveRowSharing } from "@/app/lib/shared-drives/driveRowSharing";
 import type { DriveRole } from "@/app/lib/shared-drives/roles";
 import { cn } from "@/lib/utils";
+import { syncStateLabel, type FolderSyncState, type SyncState } from "@/app/lib/sync/syncState";
 
 import DriveRoleChip, { driveChipVariants } from "../DriveRoleChip";
 import { isCloudOnly, presenceLabel, type FolderRow } from "./folderRows";
@@ -95,17 +96,45 @@ export function PresenceMark({ row }: { row: FolderRow }) {
   );
 }
 
-const SYNC_STATE: Record<NonNullable<FolderRow["status"]>, { state: StatusPillState; label: string }> = {
-  syncing: { state: { kind: "synced" }, label: "Syncing" },
-  paused: { state: { kind: "pending" }, label: "Paused" },
-  error: { state: { kind: "error" }, label: "Error" },
-};
+/** Which tint each state takes: green done, blue moving, amber waiting, red the user's turn. */
+function pillState(state: SyncState): StatusPillState | null {
+  switch (state.kind) {
+    case "upToDate":
+      return { kind: "synced" };
+    case "syncing":
+      return { kind: "active" };
+    case "paused":
+    case "offline":
+      return { kind: "pending" };
+    case "needsSignIn":
+    case "storageFull":
+    case "failed":
+      return { kind: "error" };
+    case "noFolders":
+      return null;
+  }
+}
 
-/** The sync state of a drive on this computer. */
-export function SyncStateMark({ row }: { row: FolderRow }) {
-  if (row.presence !== "on-this-device" || !row.status) return null;
-  const { state, label } = SYNC_STATE[row.status];
-  return <StatusPill tinted state={state} label={label} />;
+/**
+ * The sync state of a drive on this computer, as Rust decides it
+ * (`get_sync_state`): "Up to date", "Syncing 12 files", "Paused",
+ * "3 can't sync". Before Rust has answered for this drive only what the
+ * drive's own status already says is shown (paused, or could not start),
+ * never a guess that it is syncing.
+ */
+export function SyncStateMark({ row, folder }: { row: FolderRow; folder?: FolderSyncState }) {
+  if (row.presence !== "on-this-device") return null;
+  const state: SyncState | null = folder
+    ? folder.state
+    : row.status === "paused"
+      ? { kind: "paused" }
+      : row.status === "error"
+        ? { kind: "failed", files: 0 }
+        : null;
+  if (!state) return null;
+  const pill = pillState(state);
+  if (!pill) return null;
+  return <StatusPill tinted state={pill} label={syncStateLabel(state)} />;
 }
 
 /** The chip on an own drive where ownership needs saying. Same pill as the role chips. */
