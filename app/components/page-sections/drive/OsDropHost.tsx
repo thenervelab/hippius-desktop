@@ -11,6 +11,8 @@ import UploadFileDialog, {
 } from "@/app/components/page-sections/drive/UploadFileDialog";
 import FolderUploadDialog from "@/app/components/page-sections/drive/FolderUploadDialog";
 import FolderToFolderUploadDialog from "@/app/components/page-sections/drive/FolderToFolderUploadDialog";
+import { AddLocalFolderDialog } from "@/app/components/page-sections/settings/AddLocalFolderDialog";
+import { SYNC_FOLDER_LABEL } from "@/app/components/page-sections/drive/uploadActions";
 import { insufficientCreditsDialogOpenAtom } from "@/app/components/page-sections/drive/atoms/query-atoms";
 import {
   currentOsDropTarget,
@@ -22,7 +24,7 @@ import {
   type OsDropTarget,
 } from "@/app/lib/drive/osDrop";
 import { lastUploadDrive, menuUploadDrive } from "@/app/lib/drive/lastUploadDrive";
-import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import { driveStatusesAtom, triggerSyncPathRefreshAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import {
   fetchSharedUploadTargets,
   REMOTE_UPLOAD_TARGETS_QUERY_KEY,
@@ -78,7 +80,11 @@ export function folderRowAt(position: { x: number; y: number } | undefined): HTM
 
 const folderNameOf = (path: string) => path.split("/").filter(Boolean).pop() ?? path;
 
-export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one on My Drive first.";
+/**
+ * An upload with no drive anywhere: files always go into a drive, and on the
+ * desktop a drive comes from Sync a folder. The toast carries that button.
+ */
+export const NO_DRIVE_FOR_DROP = "Sync a folder first, then add files to it.";
 
 /**
  * Every file or folder dropped on the main window from the OS, on every
@@ -100,7 +106,9 @@ export const NO_DRIVE_FOR_DROP = "There is no drive to upload to yet. Make one o
  * That short dialog is the one a drive's own buttons open: choose or drop
  * first, the drive in an "Upload to" select, opened on the drive last
  * uploaded to (`menuUploadDrive`). Nothing needs a folder synced here: the
- * select offers the drives online too.
+ * select offers the drives online too. With no drive anywhere, a folder
+ * dropped opens Sync a folder with it chosen, so it becomes the first drive,
+ * and anything else is told so in a toast with that button.
  *
  * It listens through `getCurrentWebview().onDragDropEvent`, which hears
  * this window only: a plain `listen("tauri://drag-drop")` also hears drops
@@ -112,9 +120,14 @@ export default function OsDropHost() {
   const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const [nestedFolderDialog, setNestedFolderDialog] = useState<NestedFolderDialog | null>(null);
+  // Sync a folder, for an account with no drive yet: the folder dropped (or
+  // nothing, from the toast's button) already in it.
+  const [syncDialog, setSyncDialog] = useState<{ path: string } | null>(null);
   // An upload dialog is up: a drop or a menu's upload waits for it.
   const dialogOpenRef = useRef(false);
-  dialogOpenRef.current = fileDialog !== null || folderDialog !== null || nestedFolderDialog !== null;
+  dialogOpenRef.current =
+    fileDialog !== null || folderDialog !== null || nestedFolderDialog !== null || syncDialog !== null;
+  const refreshDriveLists = useSetAtom(triggerSyncPathRefreshAtom);
 
   const setInsufficient = useSetAtom(insufficientCreditsDialogOpenAtom);
   const { requireUploadRoom } = useCreditCheck();
@@ -160,7 +173,16 @@ export default function OsDropHost() {
           return;
         }
         if (synced.length === 0 && online.length === 0) {
-          toast.warning(NO_DRIVE_FOR_DROP);
+          if (dialogOpenRef.current) return;
+          // A dropped folder can become the first drive: Sync a folder,
+          // with it chosen. Anything else is told the way to one.
+          if (kind === "folder" && paths[0]) {
+            setSyncDialog({ path: paths[0] });
+            return;
+          }
+          toast.warning(NO_DRIVE_FOR_DROP, {
+            action: { label: SYNC_FOLDER_LABEL, onClick: () => setSyncDialog({ path: "" }) },
+          });
           return;
         }
       }
@@ -453,6 +475,17 @@ export default function OsDropHost() {
         onClose={() => setFolderDialog(null)}
         defaultFolderLabel={folderDialog?.defaultFolderLabel ?? null}
         initialFolderPath={folderDialog?.path}
+      />
+      <AddLocalFolderDialog
+        open={syncDialog !== null}
+        initialPath={syncDialog?.path || undefined}
+        onClose={() => setSyncDialog(null)}
+        onSuccess={() => {
+          setSyncDialog(null);
+          // Every drive list hears of the new drive, as after the New menu's.
+          refreshDriveLists((n) => n + 1);
+          void notifyFilesMutated(queryClient, polkadotAddress);
+        }}
       />
     </>
   );

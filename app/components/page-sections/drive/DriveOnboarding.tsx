@@ -313,7 +313,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       } catch (err) {
         // A failed config read ≠ "no password set" (audit FE-low).
         console.error("Failed to read sync config:", err);
-        toast.error("Couldn't check your sync configuration. Please try again.");
+        toast.error("Couldn't check your synced folders. Try again.");
         return;
       }
     }
@@ -340,7 +340,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       const path = await openDialog({
         directory: true,
         multiple: false,
-        title: "Select Destination for Synced Files",
+        title: "Choose where to keep synced files",
         defaultPath,
       });
       if (typeof path === "string") {
@@ -348,7 +348,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       }
     } catch (error) {
       console.error("Failed to select path:", error);
-      toast.error("Failed to select destination folder");
+      toast.error("Couldn't open that folder. Try again.");
     }
   };
 
@@ -415,7 +415,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     }
     if (!destination.folder) return;
     if (!destination.localPath) {
-      toast.error("Please select a local destination");
+      toast.error("Choose a folder on this computer first.");
       return;
     }
 
@@ -430,7 +430,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
     } catch (err) {
       // A failed config read ≠ "no password set" (audit FE-low).
       console.error("Failed to read sync config:", err);
-      toast.error("Couldn't check your sync configuration. Please try again.");
+      toast.error("Couldn't check your synced folders. Try again.");
       return;
     }
 
@@ -453,7 +453,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
       setPendingAction(null);
     } catch (err) {
       console.error("Failed to save HCFS config:", err);
-      toast.error("Sync setup failed. Please try again.");
+      toast.error("Couldn't start syncing. Try again.");
     }
   };
 
@@ -625,6 +625,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
             <FolderListEmptyState
               disabled={isStorageFull}
               onSyncFolder={startSyncFolder}
+              takesDrops
             />
           }
         />

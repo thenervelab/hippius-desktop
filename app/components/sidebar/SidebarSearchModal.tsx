@@ -57,12 +57,12 @@ interface SidebarSearchModalProps {
   onSelect: (file: FormattedUserFile, list: FormattedUserFile[]) => void;
   /**
    * Where focus goes on close when nothing in the page had it before the
-   * palette opened (it was opened by a shortcut): the Search Files field.
+   * palette opened (it was opened by a shortcut): the Search files field.
    */
   returnFocusTo?: RefObject<HTMLElement | null>;
 }
 
-/** "Last uploads" count shown on an empty query — matches the console's limit. */
+/** "Recent uploads" count shown on an empty query — matches the console's limit. */
 const RECENT_LIMIT = 7;
 const SKELETON_ROW_COUNT = 7;
 const LIST_MAX_HEIGHT_PX = 420;
@@ -96,7 +96,7 @@ const SkeletonRow: FC<{ index: number }> = ({ index }) => (
 // `NoEntriesFound` wraps itself in decorative cards that collapse badly in a
 // narrow panel, so we render the same intent inline (mirrors the old
 // dropdown's empty state, scaled up for the wider modal).
-const EmptyState: FC<{ title: string; description: string }> = ({
+const EmptyState: FC<{ title: string; description?: string }> = ({
   title,
   description,
 }) => (
@@ -109,9 +109,11 @@ const EmptyState: FC<{ title: string; description: string }> = ({
       <h3 className="text-body-03 text-drive-text">
         {title}
       </h3>
-      <p className="mt-[2px] text-body-04 text-drive-text-muted">
-        {description}
-      </p>
+      {description ? (
+        <p className="mt-[2px] text-body-04 text-drive-text-muted">
+          {description}
+        </p>
+      ) : null}
     </div>
   </div>
 );
@@ -210,7 +212,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
   }, [onClose]);
 
   // Closing gives focus back to what had it before the palette opened, or
-  // to the Search Files field, never to the page's body. Mount-only: the
+  // to the Search files field, never to the page's body. Mount-only: the
   // effect above re-runs whenever its `onClose` changes.
   useEffect(() => {
     const previous = openedFrom;
@@ -321,12 +323,12 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
             onChange={(event) => setValue(event.target.value)}
             onKeyDown={handleInputKeyDown}
             role="combobox"
-            aria-label="Search Files"
+            aria-label="Search files"
             aria-autocomplete="list"
             aria-expanded={visibleFiles.length > 0}
             aria-controls={listId}
             aria-activedescendant={visibleFiles.length > 0 ? optionId(clampedActive) : undefined}
-            placeholder="Search Files"
+            placeholder="Search files"
             autoComplete="off"
             spellCheck={false}
             className="min-w-0 flex-1 border-0 bg-transparent p-0 outline-none text-[15px] leading-6 font-medium text-drive-text placeholder:text-drive-text-subtle"
@@ -359,7 +361,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
           {showRecentHeader && (
             <div className="flex items-center gap-1.5 px-4 pb-1.5 pt-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-drive-text-subtle">
               <Icons.Clock className="size-3.5" />
-              <span>Last uploads</span>
+              <span>Recent uploads</span>
             </div>
           )}
 
@@ -393,7 +395,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
 
           {view === "recent-failed" && (
             <div role="alert" className="flex items-center justify-between gap-3 px-4 py-6">
-              <p className="text-body-03 text-drive-text">Couldn&apos;t load your last uploads right now.</p>
+              <p className="text-body-03 text-drive-text">Couldn&apos;t load your recent uploads.</p>
               <Button variant="secondary" size="mini" onClick={() => void refetchRecent()}>
                 Try again
               </Button>
@@ -401,16 +403,13 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
           )}
 
           {view === "recent-empty" && (
-            <EmptyState
-              title="No uploads yet"
-              description="Files you upload will show up here for quick access."
-            />
+            <EmptyState title="No uploads yet" />
           )}
 
           <div
             role="listbox"
             id={listId}
-            aria-label={view === "recent" ? "Last uploads" : "Search results"}
+            aria-label={view === "recent" ? "Recent uploads" : "Search results"}
             className="flex flex-col"
           >
           {(view === "results" || view === "recent") &&

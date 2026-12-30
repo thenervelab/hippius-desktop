@@ -9,6 +9,7 @@ pub mod device;
 pub mod drive_status;
 pub mod empty_remote_prompt;
 pub mod exclude_literal;
+pub mod first_folder;
 pub mod identity;
 pub mod lifecycle;
 pub mod lifecycle_guard;

@@ -12,11 +12,13 @@ import {
 } from "@/app/lib/tray/trayWindowActions";
 
 import { VM_FEATURE_ENABLED } from "@/app/lib/featureFlags";
-import type { SyncSnapshot } from "../types/syncSnapshot";
+import { EMPTY_SNAPSHOT, type SyncSnapshot } from "../types/syncSnapshot";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
-import { deriveTrayIconState } from "@/app/lib/tray/trayIconState";
+import { trayIconFor, type TrayIconKind } from "@/app/lib/tray/trayIconState";
 import { TRAY_TOOLTIP_NAME, getTrayTooltip } from "@/app/lib/tray/traySyncSummary";
+import { getSyncStateReport, subscribeSyncState } from "@/app/lib/sync/syncStateStore";
+import { syncStateLabel, type SyncStateReport } from "@/app/lib/sync/syncState";
 import { isLinuxPlatform as detectLinuxPlatform } from "@/lib/utils/isMacPlatform";
 
 /* ─ IDs ───────────────────────────────────────────────────────── */
@@ -24,18 +26,24 @@ import { isLinuxPlatform as detectLinuxPlatform } from "@/lib/utils/isMacPlatfor
 // a recording's time beside it and decides what a click does mid-recording.
 const TRAY_ID = "hippius-tray";
 
-// add cached icon paths + state
-const DEFAULT_TRAY_ICON = "icons/TrayIcon.png";
-const SYNCING_TRAY_ICON = "icons/SyncingTrayIcon.png";
-const SYNC_COMPLETED_TRAY_ICON = "icons/SyncCompletedTrayIcon.png";
-let defaultIconPath: string | null = null;
-let syncingIconPath: string | null = null;
-let completedIconPath: string | null = null;
+// The icon artwork for each sync state (`trayIconFor`): the hippo alone
+// when up to date, a blue dot while syncing, amber when paused or offline,
+// red when something needs the user. A stopgap until designed marks come.
+const TRAY_ICON_FILES: Record<TrayIconKind, string> = {
+  default: "icons/TrayIcon.png",
+  syncing: "icons/SyncingTrayIcon.png",
+  paused: "icons/PausedTrayIcon.png",
+  attention: "icons/AttentionTrayIcon.png",
+};
+/** Resolved paths, filled once; a missing one falls back to the default. */
+const trayIconPaths: Partial<Record<TrayIconKind, string>> = {};
 // "unknown": someone else drew on the icon (Rust's recording mark on
 // Windows), so the next request repaints whatever it asks for.
-let trayIconState: "default" | "syncing" | "completed" | "unknown" = "default";
+let trayIconState: TrayIconKind | "unknown" = "default";
 // The last icon asked for, re-applied when Rust hands the icon back.
-let lastIconRequest = { isSyncing: false, isCompleted: false };
+let lastIconRequest: TrayIconKind = "default";
+// One paint at a time; a request made meanwhile is painted next.
+let iconPainting = false;
 // The tooltip this page last wrote ("Hippius Drive: up to date"), so a
 // snapshot that says the same thing writes nothing, and a recreated icon
 // starts with it.
@@ -53,14 +61,11 @@ let trayInitStarted = false;
 // Items shown in the attached right-click context menu, tracked so the
 // login-status watcher can enable/disable them as auth changes.
 let openFilesItem: MenuItem | null = null;
+/** Linux only: the menu's first line, the sync state (the menu is all Linux has). */
+let syncStatusItem: MenuItem | null = null;
+/** The newest snapshot, so a sync state change can rewrite the tooltip. */
+let lastTraySnapshot: SyncSnapshot = EMPTY_SNAPSHOT;
 let openVmItem: MenuItem | null = null;
-
-/* ─ Completion latch — keeps "complete" icon visible after the backend
-   resets the snapshot to an empty cycle. Owned by the sync-activity watcher;
-   the pure transition logic lives in `tray/trayIconState.ts`. */
-let latchedComplete = false;
-
-let latchedSnapshot: SyncSnapshot | null = null;
 
 /* ─ Backend payload types ─────────────────────────────────────── */
 
@@ -150,6 +155,7 @@ async function refreshLoginStatus(): Promise<boolean> {
 // at its items so the login-status watcher (`updateOpenFilesMenuItem` /
 // `updateOpenVmMenuItem`) enables/disables the entries the user actually sees.
 const CTX_OPEN_HIPPIUS_ID = "tray-ctx-open-hippius";
+const CTX_SYNC_STATUS_ID = "tray-ctx-sync-status";
 const CTX_OPEN_FILES_ID = "tray-ctx-open-files";
 const CTX_OPEN_VM_ID = "tray-ctx-open-vm";
 const CTX_QUIT_ID = "tray-ctx-quit";
@@ -190,8 +196,16 @@ async function buildTrayContextMenu(): Promise<Menu> {
   // left-click event), so it leads with "Open Hippius" → reveal the main window.
   // macOS/Windows omit it: their left-click already opens the popover, whose
   // header has its own Open Hippius button.
-  const leadingItems: MenuItem[] = [];
+  const leadingItems: Array<MenuItem | PredefinedMenuItem> = [];
   if (isLinuxPlatform) {
+    // Linux has no popover, so the menu says how syncing is going, as a
+    // line that is not a button.
+    syncStatusItem = await MenuItem.new({
+      id: CTX_SYNC_STATUS_ID,
+      text: syncStatusMenuText(getSyncStateReport()),
+      enabled: false,
+    });
+    leadingItems.push(syncStatusItem, await PredefinedMenuItem.new({ item: "Separator" }));
     leadingItems.push(
       await MenuItem.new({
         id: CTX_OPEN_HIPPIUS_ID,
@@ -257,6 +271,26 @@ async function buildTrayContextMenu(): Promise<Menu> {
   });
 }
 
+/** The Linux menu's sync line: Rust's state, worded as everywhere else. */
+export function syncStatusMenuText(report: SyncStateReport | null): string {
+  return report ? syncStateLabel(report.state) : "Checking sync status";
+}
+
+/**
+ * Rust's sync state changed: say it in the tooltip and, on Linux, the menu.
+ * The snapshot watcher writes the tooltip too, with the same function, so
+ * whichever runs last says the same thing.
+ */
+function onSyncStateChanged() {
+  const report = getSyncStateReport();
+  if (!isUserLoggedIn()) return;
+  void setTrayTooltip(getTrayTooltip(lastTraySnapshot, report));
+  void setTrayIcon(trayIconFor(report, lastTraySnapshot));
+  if (syncStatusItem) {
+    syncStatusItem.setText(syncStatusMenuText(report)).catch((e: unknown) => logTrayAction("Failed to update the sync line", e));
+  }
+}
+
 /**
  * Tell Rust whether the app on screen is signed in. Rust receives the tray
  * icon's clicks itself (`tray::panel::on_tray_icon_event`) and uses this to
@@ -305,15 +339,14 @@ export function useTrayInit(isAuthenticated: boolean) {
     void reportSignedIn(isAuthenticated);
   }, [isAuthenticated]);
 
-  // Signed out: the default icon and tooltip, and nothing latched from the
-  // account that left. While signed in, `startSyncActivityWatcher` owns both.
+  // Signed out: the default icon and tooltip, and nothing kept from the
+  // account that left. While signed in, the snapshot watcher and the sync
+  // state own both.
   useEffect(() => {
     if (isAuthenticated) return;
-    void setTrayIconSyncing(false, false);
+    void setTrayIcon("default");
     void setTrayTooltip(TRAY_TOOLTIP_NAME);
-    latchedComplete = false;
-    latchedSnapshot = null;
-    lastSyncSummarySignature = "";
+    lastTraySnapshot = EMPTY_SNAPSHOT;
   }, [isAuthenticated]);
 
   useEffect(() => {
@@ -326,20 +359,10 @@ export function useTrayInit(isAuthenticated: boolean) {
       // is created so the first context menu is correct on every launch.
       isLinuxPlatform = detectLinuxPlatform();
 
-      // resolve all three icons once
-      const [defPath, syncPath, completedPath] = await Promise.all([
-        resolveResource(DEFAULT_TRAY_ICON),
-        resolveResource(SYNCING_TRAY_ICON).catch(() => null),
-        resolveResource(SYNC_COMPLETED_TRAY_ICON).catch(() => null),
-      ]);
-      defaultIconPath = defPath;
-      syncingIconPath = syncPath;
-      completedIconPath = completedPath;
-      logTrayAction("Icon paths resolved", {
-        defaultIconPath,
-        syncingIconPath,
-        completedIconPath,
-      });
+      // Resolve every icon once.
+      await resolveTrayIconPaths();
+      const defaultIconPath = trayIconPaths.default;
+      logTrayAction("Icon paths resolved", trayIconPaths);
 
       // The page reloaded under a live icon (dev reload, the error screen's
       // navigation). Its menu items call back into the page that made them,
@@ -381,9 +404,12 @@ export function useTrayInit(isAuthenticated: boolean) {
       // disables the context-menu items) after the tray exists.
       startSyncActivityWatcher();
       startLoginStatusWatcher();
+      // For the app's whole run, like the snapshot watcher: the tray
+      // outlives every page.
+      subscribeSyncState(onSyncStateChanged);
       void listen(TRAY_ICON_RELEASED_EVENT, () => {
         trayIconState = "unknown";
-        void setTrayIconSyncing(lastIconRequest.isSyncing, lastIconRequest.isCompleted);
+        void setTrayIcon(lastIconRequest);
         void setTrayTooltip(trayTooltip, { force: true });
         // Linux: Rust put the recording's own menu (Stop, Pause, Show) on the
         // icon, since AppIndicator sends no click. Its items' actions are
@@ -430,111 +456,94 @@ async function updateOpenVmMenuItem() {
   }
 }
 
-// helper to toggle tray icon
-async function setTrayIconSyncing(
-  isSyncing: boolean,
-  isCompleted: boolean = false,
-) {
-  lastIconRequest = { isSyncing, isCompleted };
+/** Resolve the paths of the icons not resolved yet; a missing file is logged. */
+async function resolveTrayIconPaths() {
+  await Promise.all(
+    (Object.keys(TRAY_ICON_FILES) as TrayIconKind[]).map(async (kind) => {
+      if (trayIconPaths[kind]) return;
+      try {
+        trayIconPaths[kind] = await resolveResource(TRAY_ICON_FILES[kind]);
+      } catch (e) {
+        logTrayAction(`Failed to load the ${kind} tray icon`, e);
+      }
+    }),
+  );
+}
+
+/**
+ * Show the icon for `kind` (see `trayIconFor`). Requests from the snapshot
+ * watcher and from sync state changes can overlap, so one paint runs at a
+ * time and the newest request is painted last: an older one can never land
+ * on top of it.
+ */
+async function setTrayIcon(kind: TrayIconKind) {
+  lastIconRequest = kind;
+  if (iconPainting) return;
+  iconPainting = true;
   try {
-    // Force resolve paths every time if they're missing
-    if (!defaultIconPath)
-      defaultIconPath = await resolveResource(DEFAULT_TRAY_ICON);
-    if (syncingIconPath === null) {
-      try {
-        syncingIconPath = await resolveResource(SYNCING_TRAY_ICON);
-      } catch (e) {
-        logTrayAction("Failed to load syncing icon", e);
-      }
-    }
-    if (completedIconPath === null) {
-      try {
-        completedIconPath = await resolveResource(SYNC_COMPLETED_TRAY_ICON);
-      } catch (e) {
-        logTrayAction("Failed to load completed icon", e);
-      }
-    }
-
-    // Determine new state based on inputs
-    let newState: "default" | "syncing" | "completed";
-    if (isCompleted && completedIconPath) {
-      newState = "completed";
-    } else if (isSyncing && syncingIconPath) {
-      newState = "syncing";
-    } else {
-      newState = "default";
-    }
-
-    // If nothing changed, don't update
-    if (trayIconState === newState) {
-      return;
-    }
-
-    // Select icon based on state
-    let iconPath: string | null;
-    if (newState === "completed") {
-      iconPath = completedIconPath;
-    } else if (newState === "syncing") {
-      iconPath = syncingIconPath;
-    } else {
-      iconPath = defaultIconPath;
-    }
-
-    if (!iconPath) {
-      logTrayAction("No icon path available, falling back to default");
-      iconPath = defaultIconPath;
-      if (!iconPath) {
-        logTrayAction("No default icon available either, cannot update tray");
-        return;
-      }
-    }
-
-    logTrayAction(`Changing icon to ${newState}`, { iconPath });
-    const tray = await TrayIcon.getById(TRAY_ID);
-
-    // Try to update existing tray
-    if (tray) {
-      try {
-        await tray.setIcon(iconPath);
-        trayIconState = newState;
-        logTrayAction("Updated icon successfully");
-        return;
-      } catch (e) {
-        logTrayAction("Failed to update icon, will recreate tray", e);
-      }
-    }
-
-    // Fallback: Recreate the tray completely. Like the initial creation, the
-    // only attached menu is the small right-click context menu — left-click
-    // toggles the custom popover.
-    try {
-      logTrayAction("Recreating tray with new icon");
-      const currentTray = await TrayIcon.getById(TRAY_ID);
-
-      if (currentTray) await currentTray.close();
-
-      // Rebuild + re-attach the context menu (a fresh menu, since the previous
-      // one belonged to the closed icon). Left-click is Rust's on
-      // macOS/Windows; on Linux it shows the menu (whose "Open Hippius"
-      // entry opens the app), see the creation path.
-      const contextMenu = await buildTrayContextMenu();
-      await TrayIcon.new({
-        id: TRAY_ID,
-        icon: iconPath,
-        iconAsTemplate: false,
-        tooltip: trayTooltip,
-        menu: contextMenu,
-        showMenuOnLeftClick: isLinuxPlatform,
-      });
-      await reportMenuAttached();
-
-      trayIconState = newState;
-      logTrayAction("Tray recreated successfully");
-    } catch (err) {
-      logTrayAction("Failed to recreate tray", err);
+    while (trayIconState !== lastIconRequest) {
+      if (!(await paintTrayIcon(lastIconRequest))) break;
     }
   } catch (err) {
-    logTrayAction("Error in setTrayIconSyncing", err);
+    logTrayAction("Error in setTrayIcon", err);
+  } finally {
+    iconPainting = false;
+  }
+}
+
+/** Put `kind`'s artwork on the icon. True when the icon now shows it. */
+async function paintTrayIcon(kind: TrayIconKind): Promise<boolean> {
+  await resolveTrayIconPaths();
+  const iconPath = trayIconPaths[kind] ?? trayIconPaths.default;
+  if (!iconPath) {
+    logTrayAction("No tray icon available, cannot update the tray");
+    return false;
+  }
+
+  logTrayAction(`Changing icon to ${kind}`, { iconPath });
+  const tray = await TrayIcon.getById(TRAY_ID);
+
+  // Try to update existing tray
+  if (tray) {
+    try {
+      await tray.setIcon(iconPath);
+      trayIconState = kind;
+      return true;
+    } catch (e) {
+      logTrayAction("Failed to update icon, will recreate tray", e);
+    }
+  }
+
+  // Fallback: Recreate the tray completely. Like the initial creation, the
+  // only attached menu is the small right-click context menu — left-click
+  // toggles the custom popover.
+  try {
+    logTrayAction("Recreating tray with new icon");
+    const currentTray = await TrayIcon.getById(TRAY_ID);
+
+    if (currentTray) await currentTray.close();
+
+    // Rebuild + re-attach the context menu (a fresh menu, since the previous
+    // one belonged to the closed icon). Left-click is Rust's on
+    // macOS/Windows; on Linux it shows the menu (whose "Open Hippius"
+    // entry opens the app), see the creation path.
+    const contextMenu = await buildTrayContextMenu();
+    await TrayIcon.new({
+      id: TRAY_ID,
+      icon: iconPath,
+      iconAsTemplate: false,
+      tooltip: trayTooltip,
+      menu: contextMenu,
+      showMenuOnLeftClick: isLinuxPlatform,
+    });
+    await reportMenuAttached();
+
+    trayIconState = kind;
+    logTrayAction("Tray recreated successfully");
+    return true;
+  } catch (err) {
+    logTrayAction("Failed to recreate tray", err);
+    return false;
   }
 }
 
@@ -577,7 +586,7 @@ function startLoginStatusWatcher() {
       await updateOpenVmMenuItem();
 
       if (!currentLoginStatus && wasLoggedIn) {
-        void setTrayIconSyncing(false, false);
+        void setTrayIcon("default");
       }
     }
   });
@@ -588,11 +597,11 @@ function startLoginStatusWatcher() {
   window.__hippiusLoginWatcher = h;
 }
 
-/* ─ Sync Activity watcher — drives the tray icon from snapshots ─ */
-let lastSyncSummarySignature = "";
+/* ─ Sync Activity watcher — the tooltip and, until Rust's sync state has
+   answered, the icon, from snapshots ─ */
 
 // Serialize tick() so two rapid `sync_progress_snapshot` events can't race on
-// the latch / dedup state. Pending snapshots coalesce to latest-wins, matching
+// the tooltip and the icon. Pending snapshots coalesce to latest-wins, matching
 // the idempotent "replace prior state" semantics of snapshots.
 let isUpdatingTraySnapshot = false;
 let pendingTraySnapshot: SyncSnapshot | null = null;
@@ -611,43 +620,16 @@ function startSyncActivityWatcher() {
     isUpdatingTraySnapshot = true;
 
     try {
-      // When logged out, the logout effect already forced the default icon;
-      // just reset the dedup signature so the next signed-in snapshot repaints.
-      if (!isUserLoggedIn()) {
-        lastSyncSummarySignature = "";
-        return;
-      }
+      // When logged out, the logout effect already put the default icon on.
+      if (!isUserLoggedIn()) return;
 
-      // Before the icon's dedup: the remaining count can change while the
-      // icon's signature does not.
-      await setTrayTooltip(getTrayTooltip(progress));
-
-      const { icon, latch, signature } = deriveTrayIconState(progress, {
-        complete: latchedComplete,
-        snapshot: latchedSnapshot,
-      });
-      // The latch advances on EVERY snapshot, BEFORE the dedup check — the
-      // backend's post-completion empty frame must still flip the latch.
-      latchedComplete = latch.complete;
-      latchedSnapshot = latch.snapshot;
-
-      if (signature === lastSyncSummarySignature) return;
-      lastSyncSummarySignature = signature;
-
-      switch (icon) {
-        case "default":
-          await setTrayIconSyncing(false, false);
-          break;
-        case "syncing":
-          await setTrayIconSyncing(true, false);
-          break;
-        case "completed":
-          await setTrayIconSyncing(false, true);
-          break;
-        case "none":
-          // isActive while latched-complete — leave the icon as-is.
-          break;
-      }
+      lastTraySnapshot = progress;
+      const report = getSyncStateReport();
+      await setTrayTooltip(getTrayTooltip(progress, report));
+      // Rust's sync state decides the icon once it has answered (and moves
+      // to syncing as soon as files move); the snapshot covers the moment
+      // before that. `setTrayIcon` writes nothing when the kind is the same.
+      await setTrayIcon(trayIconFor(report, progress));
     } catch (error) {
       console.error("[TraySync] Error updating tray icon:", errorMessage(error));
     } finally {

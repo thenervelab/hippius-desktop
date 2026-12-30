@@ -1,4 +1,10 @@
 import { hasActionableFailures } from "@/app/lib/sync/actionableFailures";
+import {
+  syncStateLabel,
+  syncStateSentence,
+  type SyncState,
+  type SyncStateReport,
+} from "@/app/lib/sync/syncState";
 import type { SyncSnapshot } from "@/app/lib/types/syncSnapshot";
 import { formatBytes } from "@/app/lib/utils/formatBytes";
 
@@ -150,9 +156,10 @@ export function getTraySyncSummary(
 
 /** The popover's one-line sync status, beside the tabs. */
 export interface TraySyncLine {
-  /** `synced` reads green, `active` brand blue with a ring, `failed` red. */
-  tone: "synced" | "active" | "failed";
-  /** "All synced", "Uploading 2 · 64%", "Preparing…", "2 failed". */
+  /** `synced` reads green, `active` brand blue with a ring, `attention`
+   *  amber (paused, offline), `failed` red, `idle` muted (no folders). */
+  tone: "synced" | "active" | "attention" | "failed" | "idle";
+  /** "Up to date", "Uploading 2 · 64%", "Preparing…", "Paused", "3 can't sync". */
   text: string;
   /** For the ring while active, 0 to 100. */
   percent: number;
@@ -174,17 +181,66 @@ function remainingFiles(snapshot: SyncSnapshot): number {
 }
 
 /**
- * The summary above, said in one short line for the tray popover's tabs
- * row. Idle reads as "All synced": nothing is waiting, which is the
- * question the line answers. Same precedence as the summary (a failure
- * outranks completion), because it is read from it.
+ * The line for a sync state that is not "syncing": Rust's verdict, worded.
+ * Syncing keeps the snapshot's line, which carries the percent for the ring.
  */
-export function getTraySyncLine(snapshot: SyncSnapshot): TraySyncLine {
+function lineForState(state: SyncState): TraySyncLine | null {
+  const label = syncStateLabel(state);
+  const sentence = syncStateSentence(state);
+  switch (state.kind) {
+    case "syncing":
+      return null;
+    case "upToDate":
+      return { tone: "synced", text: label, percent: 100, detail: sentence };
+    case "paused":
+    case "offline":
+      return { tone: "attention", text: label, percent: 0, detail: sentence };
+    case "needsSignIn":
+    case "storageFull":
+    case "failed":
+      return { tone: "failed", text: label, percent: 0, detail: sentence };
+    case "noFolders":
+      return { tone: "idle", text: label, percent: 0, detail: sentence };
+  }
+}
+
+/**
+ * The summary above, said in one short line for the tray popover's tabs
+ * row. With Rust's sync state (`report`) the line says that state: paused,
+ * offline, sign in, storage full and failures are never "Up to date", and
+ * while it syncs the snapshot supplies the count and the percent. Without
+ * one yet (the first moment after launch) it reads the snapshot alone,
+ * where idle reads as up to date.
+ */
+export function getTraySyncLine(
+  snapshot: SyncSnapshot,
+  report?: SyncStateReport | null,
+): TraySyncLine {
+  if (report) {
+    const line = lineForState(report.state);
+    if (line) return line;
+    const fromSnapshot = snapshotLine(snapshot);
+    if (fromSnapshot.tone === "active") return fromSnapshot;
+    // Rust says it is syncing while the snapshot has nothing moving yet
+    // (a cycle still working out its plan).
+    const files = report.state.kind === "syncing" ? report.state.files : 0;
+    return {
+      tone: "active",
+      text: files > 0 ? syncStateLabel(report.state) : "Preparing…",
+      percent: 0,
+      detail: syncStateSentence(report.state),
+      preparing: files === 0,
+    };
+  }
+  return snapshotLine(snapshot);
+}
+
+function snapshotLine(snapshot: SyncSnapshot): TraySyncLine {
   const summary = getTraySyncSummary(snapshot);
   if (!summary || summary.tone === "completed") {
     return {
       tone: "synced",
-      text: "All synced",
+      text: "Up to date",
       percent: 100,
       detail: summary?.detail ?? "Everything is up to date",
     };
@@ -226,12 +282,43 @@ export const TRAY_TOOLTIP_NAME = "Hippius Drive";
  * The tray icon's tooltip: the app's name and the state the popover's line
  * shows, so hovering the icon answers "is it synced?" without a click.
  * "Hippius Drive: up to date", "Hippius Drive: syncing 12 files",
- * "Hippius Drive: 3 files failed to sync". Read from the same line, so the
- * two never disagree.
+ * "Hippius Drive: paused", "Hippius Drive: 3 files can't sync". With Rust's
+ * sync state it says that state; the count while syncing comes from the
+ * snapshot when it has one, as in the popover's line.
  */
-export function getTrayTooltip(snapshot: SyncSnapshot): string {
-  const line = getTraySyncLine(snapshot);
+export function getTrayTooltip(
+  snapshot: SyncSnapshot,
+  report?: SyncStateReport | null,
+): string {
   const plural = (n: number) => (n === 1 ? "file" : "files");
+  if (report && report.state.kind !== "syncing") {
+    const state = report.state;
+    switch (state.kind) {
+      case "upToDate":
+        return `${TRAY_TOOLTIP_NAME}: up to date`;
+      case "paused":
+        return `${TRAY_TOOLTIP_NAME}: paused`;
+      case "offline":
+        return `${TRAY_TOOLTIP_NAME}: offline`;
+      case "needsSignIn":
+        return `${TRAY_TOOLTIP_NAME}: sign in to sync`;
+      case "storageFull":
+        return `${TRAY_TOOLTIP_NAME}: storage full`;
+      case "failed":
+        return state.files > 0
+          ? `${TRAY_TOOLTIP_NAME}: ${state.files.toLocaleString()} ${plural(state.files)} can't sync`
+          : `${TRAY_TOOLTIP_NAME}: can't sync`;
+      case "noFolders":
+        return `${TRAY_TOOLTIP_NAME}: no folders syncing`;
+    }
+  }
+  const line = getTraySyncLine(snapshot);
+  if (report?.state.kind === "syncing" && line.tone !== "active") {
+    const files = report.state.files;
+    return files > 0
+      ? `${TRAY_TOOLTIP_NAME}: syncing ${files.toLocaleString()} ${plural(files)}`
+      : `${TRAY_TOOLTIP_NAME}: preparing to sync`;
+  }
   if (line.tone === "synced") return `${TRAY_TOOLTIP_NAME}: up to date`;
   if (line.tone === "failed") {
     const failed = snapshot.failedFiles;

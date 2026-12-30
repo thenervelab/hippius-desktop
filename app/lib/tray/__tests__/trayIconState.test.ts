@@ -4,17 +4,13 @@ import {
   type SyncSnapshot,
   type FileProgress,
 } from "@/app/lib/types/syncSnapshot";
-import {
-  deriveTrayIconState,
-  EMPTY_TRAY_LATCH,
-  type TrayLatch,
-} from "@/app/lib/tray/trayIconState";
+import type { SyncState, SyncStateReport } from "@/app/lib/sync/syncState";
+import { trayIconFor } from "@/app/lib/tray/trayIconState";
 
-// These tests pin the tray ICON state machine that `startSyncActivityWatcher`
-// folds each snapshot through. It used to be inline alongside the (now-removed)
-// native menu rows and was only exercised indirectly via menu-label assertions;
-// extracting it made the latch / preparing / stalled-completion behaviour
-// directly testable.
+// The tray icon's dot is the one sync state said in colour: blue while
+// syncing, amber when paused or offline, red when something needs the user,
+// none when up to date. The watcher in `useTraySync` only paints what this
+// returns.
 
 function snap(overrides: Partial<SyncSnapshot>): SyncSnapshot {
   return { ...EMPTY_SNAPSHOT, ...overrides };
@@ -35,157 +31,99 @@ function file(overrides: Partial<FileProgress>): FileProgress {
   };
 }
 
-describe("deriveTrayIconState — icon selection", () => {
-  it("idle/empty snapshot shows the default icon and does not latch", () => {
-    const { icon, latch } = deriveTrayIconState(
-      EMPTY_SNAPSHOT,
-      EMPTY_TRAY_LATCH,
-    );
-    expect(icon).toBe("default");
-    expect(latch.complete).toBe(false);
+function report(state: SyncState): SyncStateReport {
+  return { state, lastSyncedAt: null, folders: [] };
+}
+
+const SYNCING = snap({
+  files: [file({ status: "inProgress", progressPercent: 40 })],
+  widgetState: "active",
+  effectiveInProgress: true,
+  totalFiles: 3,
+  completedFiles: 1,
+  actualTotal: 3,
+  startedAt: 1000,
+  widgetVisible: true,
+});
+
+const FAILED = snap({
+  files: [file({ status: "error", error: "Your storage is full" })],
+  widgetState: "completed",
+  effectiveCompleted: true,
+  statusVariant: "error",
+  totalFiles: 1,
+  failedFiles: 1,
+  actualTotal: 1,
+  startedAt: 1000,
+  widgetVisible: true,
+});
+
+describe("trayIconFor: Rust's sync state decides", () => {
+  it.each([
+    [{ kind: "upToDate" }, "default"],
+    [{ kind: "noFolders" }, "default"],
+    [{ kind: "syncing", files: 12 }, "syncing"],
+    [{ kind: "syncing", files: 0 }, "syncing"],
+    [{ kind: "paused" }, "paused"],
+    [{ kind: "offline" }, "paused"],
+    [{ kind: "needsSignIn" }, "attention"],
+    [{ kind: "storageFull" }, "attention"],
+    [{ kind: "failed", files: 3 }, "attention"],
+  ] as [SyncState, string][])("%o shows %s", (state, icon) => {
+    expect(trayIconFor(report(state), EMPTY_SNAPSHOT)).toBe(icon);
   });
 
-  it("an in-flight transfer shows the syncing icon", () => {
-    const { icon } = deriveTrayIconState(
-      snap({
-        startedAt: 1000,
-        totalFiles: 3,
-        completedFiles: 1,
-        effectiveInProgress: true,
-        files: [file({ status: "inProgress" })],
-      }),
-      EMPTY_TRAY_LATCH,
-    );
-    expect(icon).toBe("syncing");
+  // The old icon showed its healthy "completed" mark after a cycle with
+  // failures, and nothing for a paused folder.
+  it("never shows a failing or paused computer as healthy, whatever the snapshot says", () => {
+    expect(trayIconFor(report({ kind: "failed", files: 1 }), EMPTY_SNAPSHOT)).toBe("attention");
+    expect(trayIconFor(report({ kind: "paused" }), EMPTY_SNAPSHOT)).toBe("paused");
+    expect(trayIconFor(report({ kind: "storageFull" }), SYNCING)).toBe("attention");
   });
 
-  it("a finished cycle shows the completed icon and latches complete", () => {
-    const { icon, latch } = deriveTrayIconState(
-      snap({ startedAt: 1000, totalFiles: 2, completedFiles: 2 }),
-      EMPTY_TRAY_LATCH,
-    );
-    expect(icon).toBe("completed");
-    expect(latch.complete).toBe(true);
-    expect(latch.snapshot?.startedAt).toBe(1000);
-  });
-
-  it("a failed cycle uses the default icon (not completed) but still latches", () => {
-    const { icon, latch } = deriveTrayIconState(
-      snap({ startedAt: 1000, totalFiles: 2, completedFiles: 1, failedFiles: 1 }),
-      EMPTY_TRAY_LATCH,
-    );
-    expect(icon).toBe("default");
-    expect(latch.complete).toBe(true);
-  });
-
-  it("shows the completed icon when Rust cleared the failure verdict (H-080)", () => {
-    // A vanished local file still counts in `failedFiles`; Rust's explicit
-    // success verdict is what says it is not the user's problem.
-    const { icon } = deriveTrayIconState(
-      snap({
-        startedAt: 1000,
-        totalFiles: 11,
-        completedFiles: 10,
-        failedFiles: 1,
-        statusVariant: "success",
-      }),
-      EMPTY_TRAY_LATCH,
-    );
-    expect(icon).toBe("completed");
-  });
-
-  it("delete-only activity with no transfer marks the icon completed", () => {
-    const { icon } = deriveTrayIconState(
-      snap({
-        startedAt: 1000,
-        totalFiles: 0,
-        completedFiles: 0,
-        files: [file({ action: "local_delete", status: "completed" })],
-      }),
-      EMPTY_TRAY_LATCH,
-    );
-    expect(icon).toBe("completed");
+  it("keeps the state's icon while a snapshot still shows the last cycle", () => {
+    expect(trayIconFor(report({ kind: "upToDate" }), FAILED)).toBe("default");
   });
 });
 
-describe("deriveTrayIconState — stalled completion", () => {
-  it("treats isActive-but-all-done (effectiveInProgress=false) as completed", () => {
-    // Engine leaves the raw snapshot active at 100%; effectiveInProgress is the
-    // fixup flag the icon must honour instead, otherwise the icon pins on
-    // syncing forever.
-    const { icon } = deriveTrayIconState(
-      snap({
-        startedAt: 1000,
-        totalFiles: 4,
-        completedFiles: 4,
-        failedFiles: 0,
-        effectiveInProgress: false,
-        widgetState: "completed",
-      }),
-      EMPTY_TRAY_LATCH,
+describe("trayIconFor: before Rust has answered", () => {
+  it("shows no dot for an idle snapshot", () => {
+    expect(trayIconFor(null, EMPTY_SNAPSHOT)).toBe("default");
+    expect(trayIconFor(undefined, EMPTY_SNAPSHOT)).toBe("default");
+  });
+
+  it("shows syncing while files move", () => {
+    expect(trayIconFor(null, SYNCING)).toBe("syncing");
+  });
+
+  it("shows syncing while a cycle prepares", () => {
+    expect(trayIconFor(null, snap({ widgetState: "preparing", widgetVisible: true }))).toBe(
+      "syncing",
     );
-    expect(icon).toBe("completed");
-  });
-});
-
-describe("deriveTrayIconState — latch persistence and transitions", () => {
-  it("keeps the completed icon when the backend resets to an empty cycle", () => {
-    const latched: TrayLatch = {
-      complete: true,
-      snapshot: snap({ startedAt: 1000, totalFiles: 2, completedFiles: 2 }),
-    };
-    // The post-completion empty frame: nothing active, nothing completed.
-    const { icon, latch } = deriveTrayIconState(snap({ startedAt: 1000 }), latched);
-    expect(icon).toBe("completed");
-    expect(latch.complete).toBe(true);
   });
 
-  it("flips to syncing (and unlatches) when a Finder-add enters 'preparing' after a completion", () => {
-    const latched: TrayLatch = {
-      complete: true,
-      snapshot: snap({ startedAt: 1000, totalFiles: 2, completedFiles: 2 }),
-    };
-    const { icon, latch } = deriveTrayIconState(
-      snap({ widgetState: "preparing", startedAt: null }),
-      latched,
-    );
-    expect(icon).toBe("syncing");
-    expect(latch.complete).toBe(false);
+  it("shows attention for failed files", () => {
+    expect(trayIconFor(null, FAILED)).toBe("attention");
   });
 
-  it("unlatches when a genuinely new session with files starts", () => {
-    const latched: TrayLatch = {
-      complete: true,
-      snapshot: snap({ startedAt: 1000, totalFiles: 2, completedFiles: 2 }),
-    };
-    const { icon, latch } = deriveTrayIconState(
-      snap({
-        startedAt: 2000,
-        totalFiles: 5,
-        completedFiles: 0,
-        effectiveInProgress: true,
-        files: [file({ status: "inProgress" })],
-      }),
-      latched,
-    );
-    expect(icon).toBe("syncing");
-    expect(latch.complete).toBe(false);
-    expect(latch.snapshot).toBeNull();
-  });
-});
-
-describe("deriveTrayIconState — dedup signature", () => {
-  it("produces a stable signature for identical snapshots", () => {
-    const s = snap({ startedAt: 1000, totalFiles: 2, completedFiles: 1 });
-    const a = deriveTrayIconState(s, EMPTY_TRAY_LATCH);
-    const b = deriveTrayIconState(s, EMPTY_TRAY_LATCH);
-    expect(a.signature).toBe(b.signature);
-  });
-
-  it("changes the signature when progress advances", () => {
-    const base = { startedAt: 1000, totalFiles: 4 };
-    const a = deriveTrayIconState(snap({ ...base, completedFiles: 1 }), EMPTY_TRAY_LATCH);
-    const b = deriveTrayIconState(snap({ ...base, completedFiles: 2 }), EMPTY_TRAY_LATCH);
-    expect(a.signature).not.toBe(b.signature);
+  it("shows no dot for a cycle that finished cleanly", () => {
+    expect(
+      trayIconFor(
+        null,
+        snap({
+          files: [file({})],
+          widgetState: "completed",
+          effectiveCompleted: true,
+          statusVariant: "success",
+          totalFiles: 1,
+          completedFiles: 1,
+          syncedCount: 1,
+          actualTotal: 1,
+          overallPercent: 100,
+          startedAt: 1000,
+          widgetVisible: true,
+        }),
+      ),
+    ).toBe("default");
   });
 });

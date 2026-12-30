@@ -1,10 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import useUserFiles from "@/app/lib/hooks/use-user-files";
 import { useDriveStorageStats } from "@/app/lib/hooks/api/useDriveStorageStats";
+import { driveListQuery } from "@/app/lib/hooks/useDriveList";
+import { parseSharedDriveLabel } from "@/app/lib/shared-drives/sharedDriveLabel";
+import type { RemoteFolder } from "@/app/lib/types/sync-folder";
 import { formatBytes } from "@/app/lib/utils/formatBytes";
+import { useWalletAuth } from "@/app/lib/wallet-auth-context";
 import { isLoadError } from "@/lib/utils/errorUtils";
 
 import { STATS_UNAVAILABLE } from "../driveIndexerStatus";
@@ -76,15 +81,72 @@ export function useDriveSources() {
 
 export type DriveSources = ReturnType<typeof useDriveSources>;
 
+/** A drive's size and file count, as its row in My Drive gives them. */
+export interface DriveTotals {
+  totalBytes: number;
+  fileCount: number;
+}
+
+/**
+ * The drive list's entry for an online-only drive (another computer's, or
+ * one not synced here) called `label`: `undefined` while the list is read,
+ * `null` when the list cannot say (it failed, it has no such drive, or two
+ * drives answer to the name).
+ */
+export function onlineDriveTotals(
+  remote: readonly RemoteFolder[] | undefined,
+  label: string,
+): DriveTotals | null | undefined {
+  if (remote === undefined) return undefined;
+  const matches = remote.filter((drive) => drive.folderName === label);
+  if (matches.length !== 1) return null;
+  return { totalBytes: matches[0].totalBytes, fileCount: matches[0].fileCount };
+}
+
+/**
+ * An online-only drive's totals, from the drive list My Drive is drawn from
+ * (`driveListQuery`), so the header and the drive's row agree. A shared
+ * drive browsed by its owner's identity is not in that list: `null`.
+ */
+function useOnlineDriveTotals(label: string | null): DriveTotals | null | undefined {
+  const { polkadotAddress } = useWalletAuth();
+  const wanted = Boolean(label) && !parseSharedDriveLabel(label);
+  const { data, isError } = useQuery({
+    ...driveListQuery(polkadotAddress),
+    enabled: Boolean(polkadotAddress) && wanted,
+    staleTime: 60_000,
+  });
+  if (!label || !wanted || isError || data?.remoteFailed) return null;
+  return onlineDriveTotals(data?.remote, label);
+}
+
 /** The drive header's two figures, size and file count. */
+export interface DriveHeaderStats {
+  formattedStorageSize: string;
+  displayedFileCount: number | string;
+}
+
+/**
+ * The drive header's two figures, size and file count. `null` when the
+ * open drive's own totals are not known here (a shared drive opened at its
+ * root): the view then gives the level's own, as inside a folder.
+ *
+ * `onlineDriveLabel` is the online-only drive open at its root, if any. It
+ * wins over `activeSyncFolderLabel`, which still names the last drive
+ * opened on this computer and would otherwise lend that drive's figures to
+ * this one.
+ */
 export function useDriveHeaderStats({
   activeSyncFolderLabel,
+  onlineDriveLabel = null,
   sources,
 }: {
   activeSyncFolderLabel: string | null;
+  onlineDriveLabel?: string | null;
   sources: DriveSources;
-}) {
+}): DriveHeaderStats | null {
   const { regularFilesData, remoteStorageStats, remoteFileCount, driveStatsFailed } = sources;
+  const online = useOnlineDriveTotals(onlineDriveLabel);
 
   // Header size figure:
   //   - active folder: raw per-drive bytes from the Rust aggregator. Raw
@@ -148,5 +210,12 @@ export function useDriveHeaderStats({
     driveStatsFailed,
   ]);
 
+  if (onlineDriveLabel) {
+    if (online === null) return null;
+    if (online === undefined) {
+      return { formattedStorageSize: STATS_UNAVAILABLE, displayedFileCount: STATS_UNAVAILABLE };
+    }
+    return { formattedStorageSize: formatBytes(online.totalBytes, 2), displayedFileCount: online.fileCount };
+  }
   return { formattedStorageSize, displayedFileCount };
 }

@@ -20,6 +20,8 @@ interface AddLocalFolderDialogProps {
   // newly added folder (returned by `add_local_sync_folder`). Callers like
   // DriveContainer use it to auto-select the new folder in the breadcrumb.
   onSuccess: (newLabel?: string) => void;
+  /** A folder already chosen when it opens, such as one dropped on the window. */
+  initialPath?: string;
 }
 
 /**
@@ -32,6 +34,7 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
   open,
   onClose,
   onSuccess,
+  initialPath,
 }) => {
   // While open, a dropped folder is this dialog's, never a page upload.
   useClaimOsDrops(open);
@@ -48,7 +51,7 @@ export const AddLocalFolderDialog: React.FC<AddLocalFolderDialogProps> = ({
     handleAddFolder,
     handleHcfsSetupComplete,
     handleClose,
-  } = useAddLocalFolder({ open, onClose, onSuccess });
+  } = useAddLocalFolder({ open, onClose, onSuccess, initialPath });
 
   return (
     <>

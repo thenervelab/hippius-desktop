@@ -38,6 +38,8 @@ import {
 } from "./_shared";
 import { cn } from "@/lib/utils";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
+import { MnemonicBackupDialog } from "@/components/page-sections/settings/MnemonicBackupDialog";
+import { markRecoverySeedSaved } from "@/app/lib/utils/recoverySeedBackup";
 
 /**
  * A gate has no way out but its own buttons: the centred header draws no
@@ -115,6 +117,15 @@ const BranchRouter: React.FC<{
  * check then routes to the Unlock branch instead of leaving the user on a
  * "Create Password" form that can never succeed. Best-effort: a failed
  * re-check keeps this branch and the toast already told the user why.
+ *
+ * A Google, Apple or GitHub account has never seen its recovery seed (the
+ * app made it), so once the password is saved the same gate shows the seed
+ * once: Continue records it as saved (Settings, Security then says when),
+ * Not now leaves it "Not saved yet" with Back up now in Settings. The words
+ * come through the one reveal path (`getMnemonic`, Rust's
+ * `get_drive_mnemonic`), are held only while that step is up and are never
+ * logged or stored here. An access-key account typed its seed to sign in,
+ * so it goes straight on.
  */
 const SignupBranch: React.FC<{
   onDone: () => void;
@@ -124,6 +135,25 @@ const SignupBranch: React.FC<{
   const { password } = newPassword;
   const [submitting, setSubmitting] = useState(false);
   const canSubmit = !submitting && newPassword.ready;
+  const { authType, getMnemonic, polkadotAddress } = useWalletAuth();
+  const showsSeed = authType !== "mnemonic";
+  const [seed, setSeed] = useState<string | null>(null);
+
+  const finish = useCallback(() => {
+    setSeed(null);
+    onDone();
+  }, [onDone]);
+
+  const handleSeedSaved = useCallback(() => {
+    if (polkadotAddress) {
+      // Not awaited: a record that fails leaves "Not saved yet" in Settings,
+      // which is the honest answer, and must not hold up setup.
+      markRecoverySeedSaved(polkadotAddress).catch((err) => {
+        console.warn("[AccountRecovery] could not record that the seed was saved:", err);
+      });
+    }
+    finish();
+  }, [polkadotAddress, finish]);
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit) return;
@@ -131,14 +161,33 @@ const SignupBranch: React.FC<{
     try {
       await sealAndUploadMnemonic(password);
       toast.success("Unlock password set. Your account is now protected.");
-      onDone();
+      // The seal just put the seed in the session, so it can be shown. If
+      // it cannot be read, setup goes on and Settings offers Back up now.
+      const words = showsSeed ? await getMnemonic().catch(() => null) : null;
+      if (words) {
+        setSeed(words);
+      } else {
+        onDone();
+      }
     } catch (err) {
       toast.error(`Could not set unlock password: ${errorMessage(err)}`);
       await onFailed().catch(() => {});
     } finally {
       setSubmitting(false);
     }
-  }, [canSubmit, password, onDone, onFailed]);
+  }, [canSubmit, password, onDone, onFailed, showsSeed, getMnemonic]);
+
+  if (seed) {
+    return (
+      <MnemonicBackupDialog
+        open
+        variant="setup"
+        mnemonic={seed}
+        onConfirm={handleSeedSaved}
+        onNotNow={finish}
+      />
+    );
+  }
 
   return (
     <Dialog
@@ -162,7 +211,9 @@ const SignupBranch: React.FC<{
           </button>
         }
       >
-        Your files are encrypted with your recovery seed, not this password.
+        {showsSeed
+          ? "Your files are encrypted with your recovery seed, not this password. You'll see the seed next."
+          : "Your files are encrypted with your recovery seed, not this password."}
       </RecoveryNote>
 
       <NewPasswordFields

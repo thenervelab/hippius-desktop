@@ -12,6 +12,7 @@ import DeviceNameSetting from "@/components/page-sections/settings/DeviceNameSet
 import DevicesSettings from "@/components/page-sections/settings/devices/DevicesSettings";
 import { DEVICES_TITLE } from "@/components/page-sections/settings/devices/deviceCopy";
 import FinderExtensionSetting from "@/components/page-sections/settings/FinderExtensionSetting";
+import OpenAtLoginSetting from "@/components/page-sections/settings/OpenAtLoginSetting";
 import SkipTrashSetting from "@/components/page-sections/settings/SkipTrashSetting";
 import { isMacPlatform } from "@/app/lib/utils/isMacPlatform";
 import AccountAddressSetting from "@/components/page-sections/settings/AccountAddressSetting";
@@ -111,7 +112,7 @@ function SettingsContent() {
       <div className="flex w-full min-w-0 flex-col">
         {/* The short everyday choices, the ones people look for first, all on
             the first screen: how the app looks, what Delete does, how long
-            links last, Finder, and this computer's name. */}
+            links last, Open at login, Finder, and this computer's name. */}
         {section === "general" && (
           <>
             <SettingGroup label="Appearance" icon={<SunMoon />}>
@@ -122,6 +123,8 @@ function SettingsContent() {
               <LinkExpirySetting />
             </SettingGroup>
             <SettingGroup label="This computer" icon={<Laptop />}>
+              {/* Hidden when Rust says this copy cannot register itself. */}
+              <OpenAtLoginSetting />
               {/* Finder Sync exists only on macOS; the row also hides itself
                   when this build carries no extension (Rust answers
                   `unsupported`), so a dev binary shows nothing here. */}

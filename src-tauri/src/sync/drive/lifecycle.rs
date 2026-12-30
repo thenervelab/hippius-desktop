@@ -1499,6 +1499,9 @@ pub async fn stop_sync(app: AppHandle) -> Result<()> {
     if let Ok(mut cache) = app_state.drive_status_cache.lock() {
         cache.clear();
     }
+    // And the one sync state's folders, for the same reason.
+    app_state.sync_state.reset();
+    crate::sync::sync_state::publish(&app);
 
     // 0c. Reset the upload-processing banner state for EVERY label so a
     //     logout / account switch doesn't leave a stale "Processing N files…"

@@ -252,7 +252,7 @@ export function useDriveSetup({
         }
       } catch (err) {
         console.error("Failed to setup HCFS:", err);
-        toast.error("Sync setup failed. Please try again.");
+        toast.error("Couldn't start syncing. Try again.");
       }
     },
     [

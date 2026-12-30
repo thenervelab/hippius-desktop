@@ -436,7 +436,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
             ) : (
               <>
                 Replying to <span className="font-medium text-drive-text">{room.getMember(replyTo!.getSender() ?? "")?.name ?? replyTo!.getSender()}</span>
-                {" — "}
+                {": "}
                 {eventPreview(replyTo!, 60)}
               </>
             )}
@@ -532,7 +532,7 @@ export default function Composer({ client, room, threadRootId = null, events, pl
               <Strikethrough className="size-4" aria-hidden />
             </button>
           </CustomTooltip>
-          <CustomTooltip tooltipContent="Code (⌘E) — click twice for a block" asChild>
+          <CustomTooltip tooltipContent="Code (⌘E). Click twice for a block." asChild>
             <button
               type="button"
               className={TOOL_BUTTON}

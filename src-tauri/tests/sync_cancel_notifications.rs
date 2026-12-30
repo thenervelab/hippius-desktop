@@ -242,3 +242,46 @@ async fn error_notification_title_ignores_file_details() {
     assert_eq!(title, "Sync Failed");
     assert!(subtype.starts_with("FileSyncError-"), "unexpected subtype: {subtype}");
 }
+
+async fn fetch_is_unread(pool: &SqlitePool, id: i64) -> i64 {
+    let (unread,): (i64,) = sqlx::query_as("SELECT is_unread FROM notifications WHERE id = ?")
+        .bind(id)
+        .fetch_one(pool)
+        .await
+        .expect("fetch row");
+    unread
+}
+
+/// The bell counts unread rows. A finished sync is news, not something to
+/// act on, so it is saved as read: otherwise every cycle bumped the count and
+/// a failure sank among "Synced 3 files" rows. A failure stays unread.
+#[tokio::test]
+async fn a_finished_sync_is_saved_read_and_a_failure_unread() {
+    let pool = setup_notifications_db().await;
+
+    let success = create_sync_notification_inner(
+        &pool,
+        "5Ft4uvTEST",
+        "1 file uploaded.",
+        summary("", Some(1)),
+        SyncNotificationOutcome::Success,
+    )
+    .await
+    .expect("insert success notification");
+    let failure = create_sync_notification_inner(
+        &pool,
+        "5Ft4uvTEST",
+        "Couldn't sync \"Photos\".",
+        summary("", None),
+        SyncNotificationOutcome::Error,
+    )
+    .await
+    .expect("insert error notification");
+
+    assert_eq!(
+        fetch_is_unread(&pool, success).await,
+        0,
+        "a finished sync must not raise the bell's count"
+    );
+    assert_eq!(fetch_is_unread(&pool, failure).await, 1, "a failure must stay unread");
+}

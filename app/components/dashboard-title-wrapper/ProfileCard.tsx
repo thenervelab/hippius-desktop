@@ -344,7 +344,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
           className={cn(ACCOUNT_MENU_ITEM_CLASS, MENU_ITEM_DESTRUCTIVE_CLASS)}
         >
           <Logout className="size-4 shrink-0" />
-          <span>Log Out</span>
+          <span>Sign out</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

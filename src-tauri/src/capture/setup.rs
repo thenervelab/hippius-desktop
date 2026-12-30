@@ -539,10 +539,11 @@ const STANDARD_FOLDERS: [&str; 9] = [
     "Library",
 ];
 
-/// Whether `dir` is a folder that must never become the captures folder
-/// whole: the home folder, a disk's root, the system's Documents folder or
-/// one of the home folder's standard folders.
-fn too_broad(dir: &Path, home: &Path, documents: &Path) -> bool {
+/// Whether `dir` is a folder that must never become the captures folder (or
+/// setup's Hippius Drive folder, `sync::first_folder`) whole: the home
+/// folder, a disk's root, the system's Documents folder or one of the home
+/// folder's standard folders.
+pub(crate) fn too_broad(dir: &Path, home: &Path, documents: &Path) -> bool {
     dir == home
         || dir == documents
         || dir.parent().is_none()

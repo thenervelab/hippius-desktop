@@ -103,7 +103,7 @@ const SidebarSearch: React.FC = () => {
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Search Files"
+        aria-label="Search files"
         title="Search all your drives"
         aria-haspopup="dialog"
         onClick={() => setSearchOpen(true)}
