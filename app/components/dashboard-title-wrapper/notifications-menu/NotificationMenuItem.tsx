@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import * as Menubar from "@radix-ui/react-menubar";
 import TimeAgo from "react-timeago";
 import { cn } from "@/app/lib/utils";
 import NotificationContextMenu from "@/components/page-sections/notifications/NotificationContextMenu";
@@ -55,14 +56,17 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
 
   return (
     <>
-      <div
+      {/* A menu item, so the arrow keys move between rows, Enter opens one
+          and its words (title, line, time) are read out together. */}
+      <Menubar.Item
+        onSelect={onClick}
         className={cn(
-          "relative flex cursor-pointer items-start gap-2 rounded-lg px-2 py-2.5 transition-colors",
-          "hover:bg-drive-row-active",
+          "relative flex cursor-pointer items-start gap-2 rounded-lg px-2 py-2.5 outline-none transition-colors",
+          "hover:bg-drive-row-active data-[highlighted]:bg-drive-row-active",
+          "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/40",
           unread && "bg-drive-row-unread",
           deleting && "opacity-0 scale-[0.98] transition-all duration-150"
         )}
-        onClick={onClick}
         onContextMenu={handleContextMenu}
       >
         <Icon
@@ -74,14 +78,10 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
         />
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          {/* The name is the keyboard's way in; its click reaches the row's. */}
-          <button
-            type="button"
-            className="line-clamp-2 rounded text-left text-body-03 text-drive-text [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
-          >
+          <span className="line-clamp-2 text-left text-body-03 text-drive-text [overflow-wrap:anywhere]">
             {unread ? <span className="sr-only">New: </span> : null}
             <bdi>{notificationText}</bdi>
-          </button>
+          </span>
           {notificationDescription ? (
             <p className="line-clamp-2 text-body-04 text-drive-text-muted">{notificationDescription}</p>
           ) : null}
@@ -101,7 +101,7 @@ const NotificationMenuItem: React.FC<NotificationItemProps> = ({
             className={cn("size-2 rounded-full", unread && (warning ? "bg-drive-danger" : "bg-drive-accent"))}
           />
         </div>
-      </div>
+      </Menubar.Item>
 
       {contextMenu && (
         <NotificationContextMenu

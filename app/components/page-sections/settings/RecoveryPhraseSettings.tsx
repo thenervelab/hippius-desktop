@@ -13,11 +13,21 @@ import SetRecoveryPasswordDialog from "@/components/recovery/SetRecoveryPassword
 import { seedWordsFor } from "@/components/recovery/_shared";
 import { checkRecoveryState } from "@/app/lib/utils/recovery";
 import type { RecoveryCheck } from "@/app/lib/global-atoms/recoveryAtoms";
+import {
+  formatSavedOn,
+  getRecoverySeedBackup,
+  markRecoverySeedSaved,
+} from "@/app/lib/utils/recoverySeedBackup";
 
 /**
  * Security: the recovery seed (Back up opens the dialog that shows it) and
  * the unlock password, set or changed in a dialog of its own. Nothing secret
  * is ever drawn on this page.
+ *
+ * A Google, Apple or GitHub account was never shown its seed when it was
+ * made, so its row also says whether it has been saved ("Saved on Dec 3,
+ * 2026" or "Not saved yet"), as Rust keeps it. An access-key account typed
+ * its seed to sign in, so its row stays as it was.
  */
 const RecoveryPhraseSettings: React.FC = () => {
   const { getMnemonic, polkadotAddress, authType } = useWalletAuth();
@@ -32,6 +42,28 @@ const RecoveryPhraseSettings: React.FC = () => {
   // Mirror of `hasServerBlob` readable from async handlers without a stale
   // closure, so a click that lands mid-probe still falls back correctly.
   const hasServerBlobRef = useRef(false);
+  const tracksSeedBackup = authType !== "mnemonic";
+  // `undefined` until Rust answers (or when it cannot), so the row claims
+  // neither "saved" nor "not saved" before then.
+  const [seedSavedAt, setSeedSavedAt] = useState<number | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (!tracksSeedBackup || !polkadotAddress) {
+      setSeedSavedAt(undefined);
+      return;
+    }
+    let cancelled = false;
+    getRecoverySeedBackup(polkadotAddress)
+      .then((state) => {
+        if (!cancelled) setSeedSavedAt(state.savedAt);
+      })
+      .catch(() => {
+        if (!cancelled) setSeedSavedAt(undefined);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tracksSeedBackup, polkadotAddress]);
 
   // Rust answers a failed server probe with `recommendedFlow: "unknown"`
   // and `hasServerBlob: false` rather than throwing, so an offline check
@@ -87,10 +119,24 @@ const RecoveryPhraseSettings: React.FC = () => {
     }
   };
 
-  const handleConfirm = () => {
+  const handleClose = () => {
     setShowDialog(false);
     setMnemonic(null);
   };
+
+  // "I have written it down": the only answer that counts as saved. Closing
+  // the dialog any other way leaves the state as it was.
+  const handleConfirm = () => {
+    handleClose();
+    if (!tracksSeedBackup || !polkadotAddress) return;
+    markRecoverySeedSaved(polkadotAddress)
+      .then((state) => setSeedSavedAt(state.savedAt))
+      .catch((err) => {
+        console.warn("[RecoveryPhraseSettings] could not record that the seed was saved:", err);
+      });
+  };
+
+  const seedNotSaved = tracksSeedBackup && seedSavedAt === null;
 
   // Re-probe at click time: the mount-time answer can be stale because an
   // unlock password may have been set on Hippius Console (or another device)
@@ -122,19 +168,23 @@ const RecoveryPhraseSettings: React.FC = () => {
           // loses the account. Any other account also has its unlock
           // password, and the seed is what opens the files if that is lost.
           description={
-            authType === "mnemonic"
+            !tracksSeedBackup
               ? "It is also your access key. If you lose it, nobody can recover your files."
-              : "Opens your files if you forget your unlock password."
+              : seedSavedAt === undefined
+                ? "Opens your files if you forget your unlock password."
+                : seedSavedAt === null
+                  ? "Not saved yet. It opens your files if you forget your unlock password."
+                  : `Saved on ${formatSavedOn(seedSavedAt)}. It opens your files if you forget your unlock password.`
           }
           control={
             <Button
               type="button"
-              variant="secondary"
+              variant={seedNotSaved ? "primary" : "secondary"}
               size="xs"
               aria-label="Back up recovery seed"
               onClick={() => void handleBackup()}
             >
-              Back up
+              {seedNotSaved ? "Back up now" : "Back up"}
             </Button>
           }
         />
@@ -170,7 +220,7 @@ const RecoveryPhraseSettings: React.FC = () => {
           open={showDialog}
           mnemonic={mnemonic}
           onConfirm={handleConfirm}
-          onClose={handleConfirm}
+          onClose={handleClose}
         />
       )}
       <ChangeRecoveryPasswordDialog
