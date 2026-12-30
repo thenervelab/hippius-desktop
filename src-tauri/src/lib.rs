@@ -6,6 +6,7 @@
 //! only consumed by tests.
 
 pub mod api;
+pub mod app_lifecycle;
 pub mod app_state;
 pub mod auth;
 pub mod billing;

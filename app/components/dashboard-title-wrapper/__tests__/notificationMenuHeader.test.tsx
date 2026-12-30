@@ -1,8 +1,24 @@
 // @vitest-environment jsdom
+import type React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render as rtlRender, screen, fireEvent } from "@testing-library/react";
+import * as Menubar from "@radix-ui/react-menubar";
 
 import NotificationMenuHeader from "../notifications-menu/NotificationMenuHeader";
+
+// The head's actions are menu items, so it is drawn inside an open menu.
+function render(ui: React.ReactElement) {
+  return rtlRender(
+    <Menubar.Root value="n" onValueChange={() => undefined}>
+      <Menubar.Menu value="n">
+        <Menubar.Trigger>Bell</Menubar.Trigger>
+        <Menubar.Portal>
+          <Menubar.Content>{ui}</Menubar.Content>
+        </Menubar.Portal>
+      </Menubar.Menu>
+    </Menubar.Root>,
+  );
+}
 
 const OPTIONS = [
   { value: "All", label: "All" },
@@ -23,9 +39,9 @@ describe("the bell menu's head", () => {
       />,
     );
     expect(screen.getByText("Notifications")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Clear all" }));
     expect(onClearAll).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole("button", { name: "Mark all as read" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark all as read" }));
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
   });
 
@@ -40,7 +56,7 @@ describe("the bell menu's head", () => {
         bulkActionsDisabled
       />,
     );
-    expect(screen.getByRole("button", { name: "Clear all" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Mark all as read" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Clear all" })).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Mark all as read" })).toBeDisabled();
   });
 });

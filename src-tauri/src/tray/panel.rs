@@ -178,9 +178,11 @@ pub fn on_tray_icon_event(app: &AppHandle, event: &TrayIconEvent) {
 /// that stays set for a session restored from disk while the UI shows the
 /// login screen.
 #[tauri::command]
-pub fn tray_set_signed_in(state: tauri::State<'_, AppState>, signed_in: bool) {
+pub fn tray_set_signed_in(app: AppHandle, state: tauri::State<'_, AppState>, signed_in: bool) {
     info!("tray: signed in = {signed_in}");
     state.tray_signed_in.store(signed_in, Ordering::Relaxed);
+    // The one sync state reads this flag; say the new answer.
+    crate::sync::sync_state::publish(&app);
 }
 
 /// A left click on the tray icon: the recording's pill, the main window, or

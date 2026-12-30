@@ -82,8 +82,8 @@ const MAX_NOT_READY_POLLS = 2;
  *
  * @param capturesEnabled capture is on for this computer (the capture flag
  *   AND Rust's `capture_support`; `useTrayCaptureView` is `ready`). The
- *   Captures list is fetched only then: production carries the flag on
- *   every platform but turns capture on for macOS only.
+ *   Captures list is fetched only then: the flag is on everywhere, and Rust
+ *   decides per platform and lane (`capture::rollout`).
  */
 export function useTrayPanelData(capturesEnabled: boolean) {
   const [menu, setMenu] = useState<TrayMenuData | null>(null);

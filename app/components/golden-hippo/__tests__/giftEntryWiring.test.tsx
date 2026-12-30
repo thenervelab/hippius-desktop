@@ -5,6 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider, createStore } from "jotai";
+import * as Menubar from "@radix-ui/react-menubar";
 import type { ReactNode } from "react";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -113,6 +114,29 @@ describe("the bell's gift item", () => {
     const item = screen.getByRole("button", { name: /This week's gift is ready/ });
     expect(item).toHaveAttribute("data-unread", "true");
     act(() => item.click());
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(hippo.value?.openFromBell).toHaveBeenCalledTimes(1));
+  });
+
+  it("is a bell menu item the keys reach and Enter opens", async () => {
+    const onSelect = vi.fn();
+    render(
+      <Menubar.Root value="n" onValueChange={() => undefined}>
+        <Menubar.Menu value="n">
+          <Menubar.Trigger>Bell</Menubar.Trigger>
+          <Menubar.Portal>
+            <Menubar.Content>
+              <Menubar.Item asChild>
+                <GoldenHippoBellItem onSelect={onSelect} />
+              </Menubar.Item>
+            </Menubar.Content>
+          </Menubar.Portal>
+        </Menubar.Menu>
+      </Menubar.Root>,
+    );
+    const item = screen.getByRole("menuitem", { name: /This week's gift is ready/ });
+    item.focus();
+    fireEvent.keyDown(item, { key: "Enter" });
     expect(onSelect).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(hippo.value?.openFromBell).toHaveBeenCalledTimes(1));
   });

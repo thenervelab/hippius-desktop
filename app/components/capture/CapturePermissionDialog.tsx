@@ -29,8 +29,8 @@ const TEXT = "text-body-03 text-drive-text-muted";
  * macOS Screen Recording, explained before it is needed rather than after a
  * black screenshot. Rust decides everything (`capture_permission_status`):
  *
- * - not asked for this build: "Allow" asks macOS, whose prompt adds Hippius
- *   to the list switched off;
+ * - not asked for this build: "Allow", the only button, asks macOS, whose
+ *   prompt adds Hippius to the list switched off;
  * - asked: "Open System Settings" opens the pane (asking macOS first, which
  *   re-adds an entry that was removed since);
  * - stale: relaunched for the grant and still denied. macOS is holding an
@@ -101,20 +101,28 @@ export default function CapturePermissionDialog() {
       onClose={close}
       title="Allow screen recording"
       footer={
-        <>
-          {stale ? (
-            <Button variant="secondary" size="xs" onClick={allowAgain}>
-              Allow again
-            </Button>
-          ) : (
-            <Button variant="secondary" size="xs" onClick={allow}>
-              {firstAsk ? "Allow" : "Open System Settings"}
-            </Button>
-          )}
-          <Button variant="primary" size="xs" onClick={relaunch}>
-            Relaunch Hippius
+        // Before macOS has been asked there is nothing a relaunch would
+        // apply, so Allow is the one button.
+        firstAsk ? (
+          <Button variant="primary" size="xs" onClick={allow}>
+            Allow
           </Button>
-        </>
+        ) : (
+          <>
+            {stale ? (
+              <Button variant="secondary" size="xs" onClick={allowAgain}>
+                Allow again
+              </Button>
+            ) : (
+              <Button variant="secondary" size="xs" onClick={allow}>
+                Open System Settings
+              </Button>
+            )}
+            <Button variant="primary" size="xs" onClick={relaunch}>
+              Relaunch Hippius
+            </Button>
+          </>
+        )
       }
     >
         {stale ? (
