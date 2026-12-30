@@ -31,7 +31,7 @@ export default function DeviceNameSetting() {
           busyLabel={saving ? "Saving..." : null}
           onSave={async (next) => {
             if (!next) {
-              toast.error("Device name cannot be empty");
+              toast.error("Enter a name.");
               return false;
             }
             return save(next);

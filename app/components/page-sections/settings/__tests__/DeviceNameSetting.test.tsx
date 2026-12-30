@@ -58,7 +58,7 @@ describe("this computer's name", () => {
     await edit();
     fireEvent.change(field(), { target: { value: "   " } });
     fireEvent.keyDown(field(), { key: "Enter" });
-    expect(toast.error).toHaveBeenCalledWith("Device name cannot be empty");
+    expect(toast.error).toHaveBeenCalledWith("Enter a name.");
     expect(saves()).toEqual([]);
     expect(field()).toBeInTheDocument();
   });
