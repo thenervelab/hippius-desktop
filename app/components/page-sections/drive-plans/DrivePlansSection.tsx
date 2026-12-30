@@ -685,6 +685,7 @@ const DrivePlansSection: FC<{
         // plan there would be the one sentence that matters being wrong.
         freePlan={isFreeTierEntitled(overview?.freeTierEntitled) ? (freePlan ?? null) : null}
         usedBytes={overview && !overview.usedPending ? overview.usedBytes : null}
+        usedDisplay={overview && !overview.usedPending ? overview.usedDisplay : null}
         fitPlan={fitPlan}
         losesSharedDrives={currentPlan ? planAllowsSharedDrives(currentPlan.code) : false}
         busy={cancel.isPending || pending?.kind === "cancel"}

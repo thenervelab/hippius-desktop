@@ -2,10 +2,11 @@
 
 import { useCallback } from "react";
 import { useAtom } from "jotai";
+import { useRouter } from "next/navigation";
 import { creditsExhaustedAtom } from "@/lib/store/syncAtoms";
 import Banner from "@/components/ui/Banner";
 import { Button } from "@/components/ui/button";
-import { openLinkByKey } from "@/lib/utils/links";
+import { BILLING_ROUTE } from "@/lib/routes";
 
 /**
  * Top-of-page banner shown when the sync engine hits an HTTP 402
@@ -32,13 +33,13 @@ import { openLinkByKey } from "@/lib/utils/links";
  */
 export default function CreditsExhaustedBanner() {
   const [info, setInfo] = useAtom(creditsExhaustedAtom);
+  const router = useRouter();
 
   const handleTopUp = useCallback(() => {
-    // Reuse the existing CREDITS link (Drive's Billing with its top-up
-    // dialog open). The plan deliberately chose not to introduce new top-up
-    // logic in-app: the web app already owns that flow and a stub navigation would duplicate it.
-    void openLinkByKey("CREDITS");
-  }, []);
+    // Storage & Plan in the app: its Account Balance card has Top up, by
+    // card here or crypto on the web, so the browser is never the first stop.
+    router.push(BILLING_ROUTE);
+  }, [router]);
 
   const handleDismiss = useCallback(() => {
     setInfo(null);
