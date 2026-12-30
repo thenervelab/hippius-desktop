@@ -962,11 +962,11 @@ mod tests {
         assert_eq!(partial.link_expiry, None);
     }
 
-    /// F-31: a link made with no choice saved expires after 30 days; a saved
-    /// choice, "never" included, is kept and honoured; the default a page
-    /// sends back is ignored, so it can never be pinned by a round trip.
+    /// A link made with no choice saved never expires; a saved choice is kept
+    /// and honoured; the default a page sends back is ignored, so it can never
+    /// be pinned by a round trip.
     #[tokio::test]
-    async fn link_expiry_defaults_to_30_days_and_a_saved_choice_is_kept() {
+    async fn link_expiry_defaults_to_never_and_a_saved_choice_is_kept() {
         use crate::shares::quick_link::link_ttl;
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
@@ -976,11 +976,11 @@ mod tests {
         crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
 
         // Nothing saved, and a row saved before the choice existed.
-        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Days30);
+        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Never);
         crate::utils::preferences::save_user_preference_internal(&pool, OPTIONS_KEY, r#"{"copyLink":true}"#)
             .await
             .unwrap();
-        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Days30);
+        assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), ShareTtl::Never);
 
         for chosen in [ShareTtl::Never, ShareTtl::Days7, ShareTtl::Hours24, ShareTtl::Days30] {
             let options = CaptureOptions {
@@ -991,9 +991,9 @@ mod tests {
             assert_eq!(link_ttl(load_options(&pool).await.unwrap().link_expiry), chosen, "{chosen:?}");
         }
 
-        let sent: CaptureOptions = serde_json::from_value(serde_json::json!({ "linkExpiry": "never", "defaultLinkExpiry": "never" })).unwrap();
-        assert_eq!(sent.link_expiry, Some(ShareTtl::Never));
-        assert_eq!(sent.default_link_expiry, ShareTtl::Days30, "the default is Rust's, never the page's");
+        let sent: CaptureOptions = serde_json::from_value(serde_json::json!({ "linkExpiry": "30d", "defaultLinkExpiry": "30d" })).unwrap();
+        assert_eq!(sent.link_expiry, Some(ShareTtl::Days30));
+        assert_eq!(sent.default_link_expiry, ShareTtl::Never, "the default is Rust's, never the page's");
     }
 
     /// The bar opened with the old options; Settings then set a link

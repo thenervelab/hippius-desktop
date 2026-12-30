@@ -188,7 +188,7 @@ const FINDER_UNKNOWN_FOLDER: FinderShareState = {
 };
 
 /**
- * Accept the chooser's defaults (public, 24h) and start the mint.
+ * Accept the chooser's defaults (public, 7 days) and start the mint.
  *
  * Both entry points open on the chooser now, so every test that wants to reach
  * `running`/`done`/`error` goes through here first.
@@ -303,7 +303,7 @@ describe("ShareFileModal", () => {
       expect.objectContaining({
         folderLabel: "Drive",
         relativePath: "doc.pdf",
-        ttl: "24h",
+        ttl: "7d",
         visibility: "public",
         password: null,
         onProgress: expect.any(Channel),
@@ -484,7 +484,7 @@ describe("ShareFileModal", () => {
 
     render(withFinderState(<ShareFileModal />, CHOOSING));
 
-    // Default choice is public + 24h; confirm mints it.
+    // Default choice is public + 7 days; confirm mints it.
     confirmChooser();
 
     await screen.findByDisplayValue(/share\/finder-tok#k=FK/);
@@ -493,7 +493,7 @@ describe("ShareFileModal", () => {
       "hcfs_finder_confirm_share",
       expect.objectContaining({
         requestId: "req-1",
-        ttl: "24h",
+        ttl: "7d",
         visibility: "public",
         password: null,
         onProgress: expect.any(Channel),
@@ -606,7 +606,11 @@ describe("ShareFileModal", () => {
 
     render(withFinderState(<ShareFileModal />, CHOOSING));
 
-    expect(expiryChoices().getByRole("button", { name: "1 day" })).toHaveAttribute("aria-pressed", "true");
+    // A new link starts on 7 days, and every lifetime is still offered.
+    expect(expiryChoices().getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
+    for (const name of ["Never", "1 day", "30 days"]) {
+      expect(expiryChoices().getByRole("button", { name })).toHaveAttribute("aria-pressed", "false");
+    }
     chooseExpiry("Never");
     expect(expiryChoices().getByRole("button", { name: "Never" })).toHaveAttribute("aria-pressed", "true");
     confirmChooser();
@@ -1729,7 +1733,7 @@ describe("ShareFileModal secure link section", () => {
     await screen.findByDisplayValue(/tok-doc#k=KEY/);
 
     expect(screen.getByTestId("link-expiry-ends")).toHaveTextContent(/^Ends .*2099/);
-    expect(expiryChoices().getByRole("button", { name: "1 day" })).toHaveAttribute("aria-pressed", "true");
+    expect(expiryChoices().getByRole("button", { name: "7 days" })).toHaveAttribute("aria-pressed", "true");
     // It is a row of its own here, never a rule card as well.
     expect(screen.queryByTestId("rule-expiry")).toBeNull();
 
