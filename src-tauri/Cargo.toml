@@ -1,6 +1,6 @@
 [package]
 name = "Hippius"
-version = "0.7.1-beta.2"
+version = "0.7.1-beta.3"
 description = "Hippius Desktop App"
 # The Linux .deb's Maintainer field is read from here.
 authors = ["Hippius"]
