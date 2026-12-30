@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.fn();
@@ -65,6 +65,14 @@ describe("the top bar's help menu", () => {
     expect(within(dialog).getByText("Rename")).toBeInTheDocument();
     expect(push).not.toHaveBeenCalled();
     expect(openAppLink).not.toHaveBeenCalled();
+  });
+
+  it("closes the shortcuts dialog from its Close button", async () => {
+    const menu = openMenu();
+    fireEvent.click(within(menu).getAllByRole("menuitem")[2]);
+    const dialog = await screen.findByRole("dialog", { name: "Keyboard shortcuts" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull());
   });
 });
 
