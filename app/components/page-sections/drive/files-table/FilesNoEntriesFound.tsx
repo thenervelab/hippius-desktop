@@ -4,7 +4,10 @@ import { Button } from "@/components/ui/button";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { getUploadBlockReason } from "@/app/components/page-sections/drive/uploadRoomState";
-import { NO_PLAN_RETENTION_DAYS } from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
+import {
+  NO_PLAN_RETENTION_DAYS,
+  planEndedLine,
+} from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
 import PlainState from "../PlainState";
 
 // Custom events for communicating with AddButton
@@ -42,6 +45,8 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
   // else is actionable, so this CTA wins over upload and start-syncing.
   const showStorageFullVariant = isStorageFull;
   const isNoPlan = blockReason === "no-plan" || overview?.source === "none";
+  // A paid plan ended and the account is past the free storage: on the clock.
+  const isOverFree = overview?.source === "free" && Boolean(overview?.overDisplay);
   const handlePrimaryClick = useCallback(() => {
     // Out of room, so send the user to the plans page. Checked FIRST so
     // the button copy matches the click destination even when sync isn't
@@ -77,15 +82,19 @@ const FilesNoEntriesFound: React.FC<FilesNoEntriesFoundProps> = ({
   const title = showStorageFullVariant
     ? isNoPlan
       ? "You don't have a subscription plan"
-      : "You've used all the storage in your plan"
+      : isOverFree
+        ? "You're over your free storage"
+        : "You've used all the storage in your plan"
     : "This folder is empty";
 
-  // Match Overview / Drive banners: no-plan carries the 30-day deletion
-  // clock; over-quota keeps files and only pauses uploads.
+  // Match Overview / Drive banners: no-plan and over the free storage carry
+  // the 30-day deletion clock; a full plan only pauses uploads.
   const description = showStorageFullVariant
     ? isNoPlan
       ? `Your account has no storage. Files you have already uploaded are permanently deleted after ${NO_PLAN_RETENTION_DAYS} days without a plan, and nothing new can be uploaded until you subscribe.`
-      : "Uploads are paused, your files stay available. Upgrade or free up space."
+      : isOverFree
+        ? `Uploads are paused. ${planEndedLine()}`
+        : "Uploads are paused, your files stay available. Upgrade or free up space."
     : !isSyncPathConfigured
       ? "Choose a sync folder before uploading."
       : onUploadFolder

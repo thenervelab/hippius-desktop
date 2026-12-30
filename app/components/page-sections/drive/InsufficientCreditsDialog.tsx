@@ -48,7 +48,7 @@ function resolveCopy(
 
   const block = getUploadBlockReason(overviewSource);
   if (block) {
-    const copy = getUploadBlockDialogCopy(block, overviewSource?.source);
+    const copy = getUploadBlockDialogCopy(block, overviewSource?.source, Boolean(overviewSource?.overDisplay));
     return { ...copy, needsPlan: true };
   }
 

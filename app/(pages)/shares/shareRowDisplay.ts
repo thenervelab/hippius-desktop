@@ -28,7 +28,7 @@ import {
   folderShareRowId,
 } from "@/app/lib/utils/sharesPageLink";
 
-const CONSOLE_ORIGIN_LABEL = "Created from the console";
+const CONSOLE_ORIGIN_LABEL = "Created on the web";
 
 export interface ShareRowDisplay {
   text: string;

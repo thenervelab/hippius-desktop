@@ -103,6 +103,16 @@ describe("InsufficientCreditsDialog", () => {
     expect(screen.queryByText(/new share links are paused/i)).not.toBeInTheDocument();
   });
 
+  // Past the free storage after a plan ended: the dialog carries the
+  // plan-ended clock, as the banners do.
+  it("says the 30 days to an account over its free storage", () => {
+    mockOverview = { source: "free", overDisplay: "2.00 GB over" };
+    renderWithReason("file-upload");
+
+    expect(screen.getByText("You're over your free storage")).toBeInTheDocument();
+    expect(screen.getByText(/You have 30 days to download files or pick a plan/)).toBeInTheDocument();
+  });
+
   it("keeps VM creation on the credits route", () => {
     renderWithReason("vm-creation");
 

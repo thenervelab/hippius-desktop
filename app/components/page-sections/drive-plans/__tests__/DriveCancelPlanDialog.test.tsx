@@ -54,6 +54,25 @@ describe("DriveCancelPlanDialog", () => {
     expect(screen.queryByText(/You store/)).not.toBeInTheDocument();
   });
 
+  // Over the free storage: 30 days, then what is over it is deleted. The
+  // apps once said "after a grace period" here.
+  it("says the 30 days, then what is deleted, to an account over the free storage", () => {
+    open();
+    expect(
+      screen.getByText(
+        "If you're still over 10 GB, you have 30 days to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/grace period/)).not.toBeInTheDocument();
+  });
+
+  it("says the same after the move to a plan that fits cannot be paid", () => {
+    const solo: DrivePlan = { ...FREE, code: "solo", name: "Starter", storage_bytes: 1024 ** 4, price_credits_monthly: 5, is_free: false };
+    open({ fitPlan: solo });
+    expect(screen.getByText(/If it can't be paid, you have 30 days to download files or pick a plan\. After that, files over the free 10 GB are deleted\./)).toBeInTheDocument();
+    expect(screen.queryByText(/grace period/)).not.toBeInTheDocument();
+  });
+
   it("says the 30 day deadline to an account with no free tier", () => {
     open({ freePlan: null });
     expect(
