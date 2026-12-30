@@ -36,6 +36,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **One clear message when a paid plan ends and you are over the free 10 GB.** The Drive and Overview banners, the upload dialog, the empty folder page and the Cancel plan dialog all say you have 30 days to download files or pick a plan, and that after that files over the free 10 GB are deleted, with the date when it is known. They no longer say "after a grace period" or that your files stay available. A cancelled plan that is within the free 10 GB just says you are on the free plan now. Older links in your share history read "Created on the web" instead of naming the console.
 - **Closing the window keeps Hippius syncing on Windows and Linux.** The close button now hides the window to the tray, as it already did on macOS, so uploads, link alerts and the capture shortcuts keep working. The first time, a notification says Hippius is still running and how to quit. On a Linux desktop that shows no tray icons, closing the window still quits.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
 - **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.

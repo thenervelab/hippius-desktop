@@ -36,6 +36,26 @@ export interface DriveStatusBanner {
 export const NO_PLAN_RETENTION_DAYS = 30;
 
 /**
+ * The free storage an account falls back to when a paid plan ends, as the
+ * app words it everywhere else ("Free 10 GB to start"). Carried on product's
+ * word, like the retention window: the plan-ended line below states both.
+ */
+export const FREE_STORAGE_LABEL = "10 GB";
+
+/**
+ * What happens to an account whose paid plan ended while it holds more than
+ * the free storage, worded once for every surface: the window to act, then
+ * what is deleted. `deadline` is the day the window closes when it is known
+ * (a formatted date, see `filesDeletedOn`), else the window is said in days.
+ * `where` names the store that manages the plan when it is not this app.
+ */
+export function planEndedLine(deadline?: string | null, where?: string | null): string {
+  const window = deadline ? `You have until ${deadline}` : `You have ${NO_PLAN_RETENTION_DAYS} days`;
+  const act = where ? `subscribe again in ${where}` : "pick a plan";
+  return `${window} to download files or ${act}. After that, files over the free ${FREE_STORAGE_LABEL} are deleted.`;
+}
+
+/**
  * The banner for an account with no storage capacity at all — an access
  * key that is not entitled to the included allowance and has not
  * subscribed.
@@ -52,12 +72,14 @@ export const NO_PLAN_RETENTION_DAYS = 30;
  */
 export function getNoStoragePlanBanner(
   capacitySource?: "subscription" | "free" | "none",
+  deadline?: string | null,
 ): DriveStatusBanner | null {
   if (capacitySource !== "none") return null;
+  const when = deadline ? `on ${deadline}` : `after ${NO_PLAN_RETENTION_DAYS} days without a plan`;
   return {
     tone: "danger",
     title: "You don't have a subscription plan",
-    description: `Your account has no storage. Files you have already uploaded are permanently deleted after ${NO_PLAN_RETENTION_DAYS} days without a plan, and nothing new can be uploaded until you subscribe.`,
+    description: `Your account has no storage. Files you have already uploaded are permanently deleted ${when}, and nothing new can be uploaded until you subscribe.`,
     action: { label: "See storage plans", href: BILLING_ROUTE },
     // No dismiss key: subscribing is the only thing that resolves it, and
     // dismissing does not stop the deletion — putting it away would hide
@@ -69,10 +91,11 @@ export function getNoStoragePlanBanner(
 /**
  * Banner when stored bytes exceed the plan or free allowance.
  *
- * Covers the downgrade / back-to-Free case: nothing is deleted, uploads
- * are paused until the account upgrades or frees space. Distinct from
- * {@link getNoStoragePlanBanner}, which is the access-key "no plan at
- * all" path (and does threaten deletion).
+ * Over the free storage (a paid plan ended): uploads are paused and the
+ * plan-ended clock runs, so it says {@link planEndedLine}, with the day
+ * when `deadline` is known. Over a paid plan (a move to a smaller one):
+ * uploads are paused until the account upgrades or frees space. Distinct
+ * from {@link getNoStoragePlanBanner}, the access-key "no plan at all" path.
  *
  * `overDisplay` is the Rust-authored overage string; its presence is the
  * signal that the account is past capacity — do not re-derive from
@@ -81,8 +104,10 @@ export function getNoStoragePlanBanner(
 export function getOverQuotaBanner(input: {
   capacitySource?: "subscription" | "free" | "none";
   overDisplay?: string | null;
+  /** The day files over the free storage are deleted, when known. */
+  deadline?: string | null;
 }): DriveStatusBanner | null {
-  const { capacitySource, overDisplay } = input;
+  const { capacitySource, overDisplay, deadline } = input;
   if (!overDisplay) return null;
   if (capacitySource !== "free" && capacitySource !== "subscription") {
     return null;
@@ -94,8 +119,7 @@ export function getOverQuotaBanner(input: {
     return {
       tone: "danger",
       title: "You're over your free storage",
-      description:
-        "Uploads are paused, your files stay available. Upgrade or free up space.",
+      description: `Uploads are paused. ${planEndedLine(deadline)}`,
       action: { label: "Upgrade", href: BILLING_ROUTE },
     };
   }
@@ -123,17 +147,21 @@ export function getDriveStatusBanner(
   status: DriveServiceStatus | undefined,
   capacitySource?: "subscription" | "free" | "none",
   overDisplay?: string | null,
+  /** The day files are deleted after the plan ended, when known (`filesDeletedOn`). */
+  deadline?: string | null,
 ): DriveStatusBanner | null {
   // Checked FIRST, and it outranks anything the services endpoint says:
   // an account with no capacity at all cannot use Drive at all, where a
   // bad billing state still leaves it readable.
-  const noPlan = getNoStoragePlanBanner(capacitySource);
+  const noPlan = getNoStoragePlanBanner(capacitySource, deadline);
   if (noPlan) return noPlan;
 
   // Past capacity (free overage or post-downgrade) outranks billing
   // notices: uploads are already paused, and the user needs that fact
   // before a cancelled-plan note that still implies they can upload.
-  const overQuota = getOverQuotaBanner({ capacitySource, overDisplay });
+  // Over the free storage this is also the cancelled plan's own notice,
+  // with its deadline.
+  const overQuota = getOverQuotaBanner({ capacitySource, overDisplay, deadline });
   if (overQuota) return overQuota;
 
   const state = status?.state;
@@ -179,13 +207,20 @@ export function getDriveStatusBanner(
   // plan is cancelled is wrong. An account left with no storage at all got
   // the no-plan banner above, with its deletion deadline. Drive web does
   // the same.
+  //
+  // On Free and within it (over it is the banner above), nothing is at
+  // risk, so it says where the account stands. Otherwise (the storage read
+  // is not in yet) it says what happens to files over the free storage,
+  // with the day when it is known.
   if (state === "canceled" && capacitySource !== "subscription") {
+    const pick = elsewhere ? `Subscribe again in ${elsewhere}` : "Pick a plan";
     return {
       tone: "warning",
       title: "Your Drive plan has been cancelled",
-      description: elsewhere
-        ? `Your files are still here. Subscribe again in ${elsewhere} to keep uploading.`
-        : "Your files are still here, but you need an active plan to upload. Subscribe again whenever you are ready.",
+      description:
+        capacitySource === "free"
+          ? `You're on the free ${FREE_STORAGE_LABEL} now. ${pick} whenever you need more storage.`
+          : planEndedLine(deadline, elsewhere),
       ...(elsewhere ? {} : { action: plansAction }),
       // Cancelling is deliberate, so this one can be put away.
       dismissKey: "hippius:service-status:drive-canceled",

@@ -122,9 +122,11 @@ const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
                   </p>
                   <p>{`${endsOn ? `From ${endsOn}, uploads` : "Uploads"} pause until you're under ${freeSize}.`}</p>
                   <p>
+                    {/* The plan-ended rule every app states: 30 days from the
+                        end, then what is over the free storage is deleted. */}
                     {fitPlan
-                      ? `If you're still over ${freeSize}, your Drive moves to ${drivePlanLabel(fitPlan)} (${formatPlanPrice(fitPlan)} a month), the smallest plan that fits, paid from your Account Balance. If it can't be paid, your Drive becomes read-only and your files are deleted after a grace period.`
-                      : `If you're still over ${freeSize}, your Drive becomes read-only and your files are deleted after a grace period, unless you choose a plan or free up space.`}
+                      ? `If you're still over ${freeSize}, your Drive moves to ${drivePlanLabel(fitPlan)} (${formatPlanPrice(fitPlan)} a month), the smallest plan that fits, paid from your Account Balance. If it can't be paid, you have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free ${freeSize} are deleted.`
+                      : `If you're still over ${freeSize}, you have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free ${freeSize} are deleted.`}
                   </p>
                 </>
               ) : (
