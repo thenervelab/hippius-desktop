@@ -38,7 +38,7 @@ export function listAccountDevices(accountId: string): Promise<DeviceListing> {
   return invoke<DeviceListing>("list_account_devices", { accountId });
 }
 
-/** Unlink one device. Refuses this computer's own id (sign out removes it). */
+/** Unlink one device. Refuses this computer's own id: it is unlinked from another device. */
 export function unlinkAccountDevice(accountId: string, deviceId: string): Promise<void> {
   return invoke<void>("unlink_account_device", { accountId, deviceId });
 }

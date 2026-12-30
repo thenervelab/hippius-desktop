@@ -1,11 +1,14 @@
 "use client";
 
 // Settings › Devices: the phones and computers linked to the account, this
-// computer first (with a "This device" pill and no Unlink: signing out is how
-// this one is removed), then the most recently active. Rust lists, labels and
+// computer first (with a "This device" pill and Rename in place of Unlink: it
+// is unlinked from another device, never from itself), then the most recently
+// active, and the phone app's store links under them. Rust lists, labels and
 // orders them; this only draws the rows and runs one unlink at a time.
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useSetAtom } from "jotai";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Laptop, MonitorSmartphone, Smartphone } from "lucide-react";
@@ -21,11 +24,21 @@ import {
   type AccountDevice,
   type DeviceListing,
 } from "@/app/lib/tauri/devices";
-import { SETTING_ROW_CLASS, SettingGroup, SettingLoadError, SettingNote } from "../SettingRow";
+import { openAppLink } from "@/app/lib/utils/links";
+import { SETTING_ROW_CLASS, SettingGroup, SettingLoadError, SettingNote, SettingRow } from "../SettingRow";
+import { settingSpotlightAtom } from "../search/settingsSearchState";
+import { AppStoreMark, GooglePlayMark } from "./storeMarks";
 import {
+  APP_STORE_URL,
   DEVICES_EMPTY,
   DEVICES_LOAD_ERROR,
   DEVICES_UNAVAILABLE,
+  GOOGLE_PLAY_URL,
+  MOBILE_APP_GROUP,
+  MOBILE_APP_LINE,
+  MOBILE_APP_TITLE,
+  RENAME_ARIA,
+  RENAME_BUTTON,
   THIS_DEVICE_PILL,
   UNLINK_BUTTON,
   deviceSubtitle,
@@ -52,16 +65,46 @@ function DeviceIcon({ kind }: { kind: AccountDevice["kind"] }) {
   return <Icon aria-hidden className="size-3.5 shrink-0 text-drive-accent" strokeWidth={1.75} />;
 }
 
+/** A store mark in the icon grey that lights up with its button, as on Drive web. */
+const STORE_MARK_CLASS = "size-3.5 text-drive-icon transition-colors group-hover:text-drive-text";
+
+/** The phone app, where Drive web offers it: under the devices it would join. */
+function MobileAppRow() {
+  return (
+    <SettingGroup label={MOBILE_APP_GROUP} icon={<Smartphone />}>
+      <SettingRow
+        settingId="mobile-app"
+        title={MOBILE_APP_TITLE}
+        description={MOBILE_APP_LINE}
+        control={
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="secondary" size="xs" className="group" onClick={() => void openAppLink(APP_STORE_URL)}>
+              <AppStoreMark aria-hidden className={STORE_MARK_CLASS} />
+              App Store
+            </Button>
+            <Button type="button" variant="secondary" size="xs" className="group" onClick={() => void openAppLink(GOOGLE_PLAY_URL)}>
+              <GooglePlayMark aria-hidden className={STORE_MARK_CLASS} />
+              Google Play
+            </Button>
+          </div>
+        }
+      />
+    </SettingGroup>
+  );
+}
+
 function DeviceRow({
   device,
   unlinking,
   unlinkDisabled,
   onUnlink,
+  onRename,
 }: {
   device: AccountDevice;
   unlinking: boolean;
   unlinkDisabled: boolean;
   onUnlink: (device: AccountDevice) => void;
+  onRename: () => void;
 }) {
   return (
     <li aria-label={device.label} data-testid="device-row" className={DEVICE_ROW_CLASS}>
@@ -79,7 +122,11 @@ function DeviceRow({
         </div>
         <p className="text-body-03 text-drive-text-muted">{deviceSubtitle(device)}</p>
       </div>
-      {!device.isThisDevice && (
+      {device.isThisDevice ? (
+        <Button type="button" variant="secondary" size="xs" onClick={onRename} aria-label={RENAME_ARIA}>
+          {RENAME_BUTTON}
+        </Button>
+      ) : (
         <Button
           type="button"
           variant="secondary"
@@ -118,6 +165,15 @@ export default function DevicesSettings() {
   const queryKey = accountDevicesQueryKey(polkadotAddress);
   const [confirming, setConfirming] = useState<AccountDevice | null>(null);
   const [unlinkingId, setUnlinkingId] = useState<string | null>(null);
+  const router = useRouter();
+  const setSpotlight = useSetAtom(settingSpotlightAtom);
+
+  // This computer's name lives in General: open it there and light the row,
+  // as a search result does.
+  const renameThisComputer = () => {
+    setSpotlight({ id: "device-name", at: Date.now() });
+    router.replace("/settings?section=general");
+  };
 
   const query = useQuery({
     queryKey,
@@ -169,6 +225,7 @@ export default function DevicesSettings() {
             unlinking={unlinkingId === device.deviceId}
             unlinkDisabled={unlinkingId !== null}
             onUnlink={setConfirming}
+            onRename={renameThisComputer}
           />
         ))}
       </ul>
@@ -182,6 +239,8 @@ export default function DevicesSettings() {
       <SettingGroup label="Linked devices" icon={<MonitorSmartphone />} settingId="linked-devices" className="gap-2">
         {body}
       </SettingGroup>
+
+      <MobileAppRow />
 
       <ConfirmationDialog
         open={confirming !== null}
