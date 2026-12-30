@@ -24,6 +24,12 @@ describe("hostedRootMessage", () => {
     expect(message).toContain("special");
     expect(message).not.toContain("download each file");
   });
+
+  it("joins its clauses without a dash", () => {
+    for (const kind of ["fileProvider", "specialFolder"] as const) {
+      expect(hostedRootMessage({ kind, name: "Documents" })).not.toMatch(/[\u2013\u2014]/);
+    }
+  });
 });
 
 describe("HostedRootNote", () => {

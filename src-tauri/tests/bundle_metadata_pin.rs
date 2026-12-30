@@ -86,3 +86,17 @@ fn info_plist_still_pins_cf_bundle_version() {
          build carries, lowering the bundle version on upgrade. See the comment in that file."
     );
 }
+
+/// The Linux package's `Maintainer:` line is the `[package]` authors of
+/// `Cargo.toml` (Tauri's deb bundler joins them). The template's `"you"` sat
+/// there and every .deb told `apt show` it was maintained by "you".
+#[test]
+fn linux_package_names_a_real_maintainer() {
+    let cargo_toml = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml")).expect("read Cargo.toml");
+    let package_table = cargo_toml.split("[package]").nth(1).expect("Cargo.toml has a [package] table");
+    let authors = package_table
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("authors = "))
+        .expect("Cargo.toml [package] declares authors");
+    assert_eq!(authors, r#"["Hippius"]"#, "the .deb Maintainer field comes from these authors");
+}

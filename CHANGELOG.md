@@ -125,6 +125,9 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - Starred shows where each item lives in a Location column with its own heading, as on drive.hippius.com.
 - **A long recording's link keeps working if you step away while it uploads.** Your computer no longer goes to sleep on its own in the middle of the upload, which used to break the link you had already copied. The screen can still turn off, and closing the lid still puts it to sleep.
 - A capture's link is never copied or opened without the part at the end that unlocks it. If that part is ever missing, the card says the link could not be made and offers to try again, instead of handing out a link that opens to "This link is incomplete".
+- **One offline banner, not two.** With no connection, My Drive and the Overview show only "You're offline", instead of a second sync banner saying the same thing in other words.
+- **Finished syncs no longer add to the bell's count.** They are still listed under the bell, already read, so the count shows only what needs you, like a sync that failed.
+- The Linux package now names Hippius as its maintainer.
 - While a list loads, its column names stay at the top and the loading rows sit under them, in Trash, Shared Links, Help, Invoices and Billing history.
 - **A notification you click far down the list opens in view.** The list and the open notification now scroll on their own, so you never scroll back up to read it. The up and down arrows show the next one, and Delete removes it. In a narrow window the notification opens in place of the list, with a way back.
 - The close button on the sidebar's gift card shows in dark mode.
