@@ -21,7 +21,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
-- **Hippius opens when you log in.** It starts quietly in the tray (the menu bar on a Mac), so your files keep syncing after a restart without a window popping up. It is on by default and can be turned off in Settings, General, under This computer. If you used Hippius before, it tells you once that this was turned on.
+- **Settings, Security says whether your recovery seed is saved.** If you sign in with Google, Apple or GitHub, the Recovery seed row now reads "Saved on" and the date, or "Not saved yet" with Back up now. Finishing the backup with "I have written it down" counts as saved. For now this is kept on this computer only.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
 - **Drop files on a folder to upload them into it.** Dragging files or a folder from your computer over a folder in My Drive lights that folder, and letting go puts them inside it, as on drive.hippius.com. Anywhere else in the folder they go into the folder that is open, as before.
@@ -29,6 +29,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Sync a folder from the New menu.** The "+ New" menus in the top bar and the sidebar now offer Sync a folder, from any page.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
+- **Hippius opens when you log in.** It starts quietly in the tray (the menu bar on a Mac), so your files keep syncing after a restart without a window popping up. It is on by default and can be turned off in Settings, General, under This computer. If you used Hippius before, it tells you once that this was turned on.
 
 ### Changed
 
@@ -36,6 +37,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
 - **Starring is silent; unstarring can be undone.** The star itself shows that a file is starred, so no message pops up. Unstarring shows a message with Undo.
 - **A file still uploading shows Move to Trash greyed out**, with "Available when the upload finishes" on hover, instead of "Delete (Syncing in progress...)".
+- **Allowing screen recording on a Mac starts with one button.** Before macOS has been asked, the dialog offers only Allow; Relaunch Hippius comes once there is something to apply. Settings, Screenshots & Recording now says that macOS 15 and later asks about once a month whether Hippius can keep recording, so that question is not taken for a lost permission.
 - **The sidebar matches drive.hippius.com.** Captures now sits right under Shared, and in dark mode the icon of the page you are on is the same deeper blue as on the web.
 - **Every page shows its name the same way.** Overview and My Drive no longer repeat a large title and subtitle under the top bar; like Shared, Starred and the rest, they show their name once, in the top bar.
 - **Every page explains itself in the same place.** The small info icon now sits right beside the page name at the top of every page, as on drive.hippius.com. Point at it for a short line about the page, and open its guide from Learn more on My Drive, Shared, Starred, Captures, Storage & Plan, Notifications, Help and Settings.
@@ -95,9 +97,11 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
+- **The bell works from the keyboard.** With the notifications open, the arrow keys move between notifications, Mark all as read, Clear all and View more, and Enter opens the one you are on. Screen readers also hear when syncing starts, finishes or fails.
 - **Your Account Balance is never shown higher than it is.** Balances are now cut down to the cent instead of rounded, so $9.999 shows as $9.99, the same figure Drive on the web shows.
 - **A recording link you already copied keeps working when the server is slow to finish it.** Once the whole recording is uploaded, Hippius Drive keeps trying to finish the link in the background, even after a restart, instead of turning it off. You are told only if it really can't be finished.
 - **A move no longer hangs when you leave the folder.** If you went to another page while a move was asking about a name that is taken or a shared folder, the "Moving" message stayed for good; the move now ends without moving those items. A video you made fullscreen no longer leaves the window fullscreen when you go to the next file or close it, and a video card that cannot show a frame shows its icon instead of loading forever.
+- **A drive from another computer shows its own size and file count.** Opening a drive that is not synced here no longer shows the figures of the last drive you opened on this computer.
 - When two drives sync a file of the same name at the same time, each has its own row in the sync status, and Show in folder opens the right drive.
 - In the tray popover, pressing the three dots of a file again closes its menu, and an upload that finished while the popover was closed no longer shows a percentage when you open it again.
 - **Drive keeps using the fastest Hippius server for where you are.** Setting or changing your unlock password could tie the app to one region for good, even after you travelled or that region had a problem. It now goes back to choosing automatically, and search, browsing, favorites and share pages use the fastest region too, not always Europe.

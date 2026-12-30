@@ -650,9 +650,9 @@ impl PreparingState {
         stale_marked
     }
 
-    /// Sorted snapshot of the visibly-Marked labels, for tests and
-    /// diagnostics. Not on the hot path — produces a fresh `Vec` per call.
-    #[doc(hidden)]
+    /// Sorted snapshot of the visibly-Marked labels. Read by the one sync
+    /// state (`sync_state::report_for`) once per publish, and by tests.
+    /// Produces a fresh `Vec` per call.
     pub fn snapshot_labels(&self) -> Vec<String> {
         let mut labels: Vec<String> = self
             .lock()

@@ -65,13 +65,17 @@ pub fn emit_drive_status<R: tauri::Runtime>(app: &AppHandle<R>, label: &str, pat
         cache.insert(label.to_string(), status.clone());
     }
 
+    let folder_name = derive_folder_name(path, label);
+    app_state.sync_state.set_folder(label, &folder_name, path, &status);
+
     let payload = DriveStatusChangedPayload {
         label: label.to_string(),
-        folder_name: derive_folder_name(path, label),
+        folder_name,
         path: path.to_string(),
         status,
     };
     let _ = app.emit(DRIVE_STATUS_CHANGED, payload);
+    crate::sync::sync_state::publish(app);
 }
 
 /// Emit a `DRIVE_REMOVED` event for a single drive. Called by
@@ -88,8 +92,11 @@ pub fn emit_drive_removed(app: &AppHandle<Wry>, label: &str) {
         cache.remove(label);
     }
 
+    app_state.sync_state.remove_folder(label);
+
     let payload = crate::sync::events::LabelPayload { label: label.to_string() };
     let _ = app.emit(DRIVE_REMOVED, payload);
+    crate::sync::sync_state::publish(app);
 }
 
 /// Inner body of `get_all_drive_statuses` — takes a borrowed `AppState`

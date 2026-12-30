@@ -37,6 +37,7 @@ pub mod process_memory;
 pub mod recovery;
 pub mod recovery_binding;
 mod recovery_proof;
+pub mod recovery_seed_backup;
 pub mod release_channel;
 pub mod runtime_watchdog;
 pub mod shared_drives;
@@ -116,6 +117,7 @@ use crate::sync::remote::{
 use crate::sync::remote_rename::{create_remote_folder, rename_remote_file, rename_remote_folder};
 use crate::sync::remote_upload::{upload_files_to_remote_folder, upload_folder_to_remote_folder};
 use crate::sync::status::{app_close, get_all_drive_statuses, get_sync_engine_health};
+use crate::sync::sync_state::get_sync_state;
 use crate::tray::panel::{hide_tray_panel, toggle_tray_panel, tray_set_signed_in};
 use crate::updates::{
     check_for_update, current_release_channel, install_update, note_update_prompted, open_update_from_tray, release_channel_status, restart_blockers,
@@ -458,6 +460,7 @@ fn main() {
             // Sync status
             get_sync_engine_health,
             get_all_drive_statuses,
+            get_sync_state,
             // File operations
             add_file,
             add_files,
@@ -708,6 +711,8 @@ fn main() {
             reset_unlock_password,
             resume_recovery_password_rotation,
             has_pending_rotation,
+            crate::recovery_seed_backup::get_recovery_seed_backup,
+            crate::recovery_seed_backup::mark_recovery_seed_saved,
             list_recoverable_accounts,
             recover_account_files,
             cancel_account_recovery,

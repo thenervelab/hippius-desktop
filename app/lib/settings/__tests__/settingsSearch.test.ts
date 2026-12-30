@@ -100,6 +100,11 @@ describe("rows that are not drawn are not found", () => {
     expect(ids("finder", { ...everything, mac: false })).toEqual([]);
   });
 
+  it("finds the screen recording permission on a Mac only", () => {
+    expect(ids("permission")).toContain("capture-permission");
+    expect(ids("permission", { ...everything, mac: false })).not.toContain("capture-permission");
+  });
+
   it("leaves a hidden section out (no capture on this computer)", () => {
     const sections = new Set(everything.sections);
     sections.delete("capture");

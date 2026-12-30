@@ -8,7 +8,7 @@
 // click time and open the dialog for THAT answer; a failed re-probe falls
 // back to the last-known state rather than blocking the user.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import "@testing-library/jest-dom";
 
@@ -20,12 +20,53 @@ const recoveryMocks = vi.hoisted(() => ({
 }));
 vi.mock("@/app/lib/utils/recovery", () => recoveryMocks);
 
-const auth = vi.hoisted(() => ({ authType: "oauth" as "oauth" | "mnemonic" }));
+const auth = vi.hoisted(() => ({
+  authType: "oauth" as "oauth" | "mnemonic",
+  polkadotAddress: null as string | null,
+}));
 vi.mock("@/app/lib/wallet-auth-context", () => ({
-  useWalletAuth: () => ({ getMnemonic: vi.fn(), polkadotAddress: null, authType: auth.authType }),
+  useWalletAuth: () => ({
+    getMnemonic: vi.fn(),
+    polkadotAddress: auth.polkadotAddress,
+    authType: auth.authType,
+  }),
 }));
 
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const ipc = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ipc);
+
+const backupMocks = vi.hoisted(() => ({
+  getRecoverySeedBackup: vi.fn(),
+  markRecoverySeedSaved: vi.fn(),
+}));
+vi.mock("@/app/lib/utils/recoverySeedBackup", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/utils/recoverySeedBackup")>()),
+  ...backupMocks,
+}));
+
+// The backup dialog is stubbed to its two ways out: this file is about what
+// the row says before and after, not the dialog's own steps.
+vi.mock("../MnemonicBackupDialog", () => ({
+  MnemonicBackupDialog: ({
+    open,
+    onConfirm,
+    onClose,
+  }: {
+    open: boolean;
+    onConfirm: () => void;
+    onClose?: () => void;
+  }) =>
+    open ? (
+      <div data-testid="backup-dialog">
+        <button type="button" onClick={onConfirm}>
+          I have written it down
+        </button>
+        <button type="button" onClick={() => onClose?.()}>
+          close backup
+        </button>
+      </div>
+    ) : null,
+}));
 
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() },
@@ -187,5 +228,86 @@ describe("RecoveryPhraseSettings: Recovery seed row", () => {
     } finally {
       auth.authType = "oauth";
     }
+  });
+});
+
+describe("RecoveryPhraseSettings: whether the seed was saved", () => {
+  const ADDRESS = "5FHneW46xGXgs5mUiveU4sbTyGBzmstUspZC92UhjJM694ty";
+  // Mid-day UTC, so the date reads the same in every time zone.
+  const DEC_3 = Date.UTC(2026, 11, 3, 12);
+
+  beforeEach(() => {
+    auth.authType = "oauth";
+    auth.polkadotAddress = ADDRESS;
+    recoveryMocks.checkRecoveryState.mockResolvedValue(check(true));
+    ipc.invoke.mockResolvedValue("alpha bravo charlie");
+  });
+
+  afterEach(() => {
+    auth.polkadotAddress = null;
+    auth.authType = "oauth";
+  });
+
+  it("says Not saved yet and makes Back up now the main button", async () => {
+    backupMocks.getRecoverySeedBackup.mockResolvedValue({ savedAt: null });
+    render(<RecoveryPhraseSettings />);
+
+    expect(
+      await screen.findByText(/^Not saved yet\. It opens your files if you forget your unlock password\.$/)
+    ).toBeInTheDocument();
+    const button = screen.getByRole("button", { name: "Back up recovery seed" });
+    expect(button).toHaveTextContent("Back up now");
+    expect(backupMocks.getRecoverySeedBackup).toHaveBeenCalledWith(ADDRESS);
+  });
+
+  it("says when it was saved", async () => {
+    backupMocks.getRecoverySeedBackup.mockResolvedValue({ savedAt: DEC_3 });
+    render(<RecoveryPhraseSettings />);
+
+    expect(await screen.findByText(/^Saved on .*2026\. It opens your files/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Back up recovery seed" })).toHaveTextContent(/^Back up$/);
+  });
+
+  it("claims neither while Rust cannot answer", async () => {
+    backupMocks.getRecoverySeedBackup.mockRejectedValue({ kind: "Database", message: "locked" });
+    render(<RecoveryPhraseSettings />);
+
+    expect(
+      await screen.findByText("Opens your files if you forget your unlock password.")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Not saved yet|Saved on/)).not.toBeInTheDocument();
+  });
+
+  it("records the save only when the dialog is finished with I have written it down", async () => {
+    backupMocks.getRecoverySeedBackup.mockResolvedValue({ savedAt: null });
+    backupMocks.markRecoverySeedSaved.mockResolvedValue({ savedAt: DEC_3 });
+    render(<RecoveryPhraseSettings />);
+    await screen.findByText(/^Not saved yet/);
+
+    // Closed without the last button: nothing is recorded.
+    fireEvent.click(screen.getByRole("button", { name: "Back up recovery seed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "close backup" }));
+    expect(backupMocks.markRecoverySeedSaved).not.toHaveBeenCalled();
+    expect(screen.getByText(/^Not saved yet/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Back up recovery seed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "I have written it down" }));
+
+    await waitFor(() => expect(backupMocks.markRecoverySeedSaved).toHaveBeenCalledWith(ADDRESS));
+    expect(await screen.findByText(/^Saved on .*2026\./)).toBeInTheDocument();
+    expect(screen.queryByTestId("backup-dialog")).not.toBeInTheDocument();
+  });
+
+  it("leaves an access-key account as it was: no saved state, nothing recorded", async () => {
+    auth.authType = "mnemonic";
+    render(<RecoveryPhraseSettings />);
+
+    expect(await screen.findByText(/It is also your access key/)).toBeInTheDocument();
+    expect(backupMocks.getRecoverySeedBackup).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Back up recovery seed" })).toHaveTextContent(/^Back up$/);
+
+    fireEvent.click(screen.getByRole("button", { name: "Back up recovery seed" }));
+    fireEvent.click(await screen.findByRole("button", { name: "I have written it down" }));
+    expect(backupMocks.markRecoverySeedSaved).not.toHaveBeenCalled();
   });
 });

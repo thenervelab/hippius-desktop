@@ -32,5 +32,5 @@ pub use migrate::{
     folder_entries_backfill, folder_entries_materialize, folder_entries_reconcile, relative_path_backfill, relative_path_backfill_reset,
     user_stopped_migration, user_stopped_reversal,
 };
-pub use projection::{events, intent, logic, preparing, progress, status, tauri_bridge, upload_processing};
+pub use projection::{events, intent, logic, preparing, progress, status, sync_state, tauri_bridge, upload_processing};
 pub use shared::{chunk_reclaim, mnemonic, region};

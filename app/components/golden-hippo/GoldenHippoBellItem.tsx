@@ -8,30 +8,47 @@
  */
 
 
+import { forwardRef, type ButtonHTMLAttributes } from "react";
+
 import { GOLDEN_HIPPO_GIFT_ART } from "@/lib/golden-hippo/card-view";
 import { cn } from "@/lib/utils";
 
 import { useGoldenHippo } from "./GoldenHippoProvider";
 
-export default function GoldenHippoBellItem({ onSelect }: { onSelect?: () => void }) {
+type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "onSelect"> & {
+  onSelect?: () => void;
+};
+
+/**
+ * Takes a ref and any other button props, so the bell can make it one of
+ * its menu items (`Menubar.Item asChild`) and the arrow keys reach it.
+ */
+const GoldenHippoBellItem = forwardRef<HTMLButtonElement, Props>(function GoldenHippoBellItem(
+  { onSelect, onClick, className, ...rest },
+  ref,
+) {
   const hippo = useGoldenHippo();
   const item = hippo?.bellItem;
   if (!hippo || !item) return null;
   return (
     <button
+      {...rest}
+      ref={ref}
       type="button"
       data-testid="golden-hippo-bell-item"
       data-unread={item.unread ? "true" : "false"}
       aria-label={`${item.title}. ${item.line}${item.unread ? ". Unread" : ""}`}
-      onClick={() => {
+      onClick={(event) => {
+        onClick?.(event);
         onSelect?.();
         // After the menu has closed, so the dialog takes focus rather than the bell.
         setTimeout(() => hippo.openFromBell(), 0);
       }}
       className={cn(
-        "relative flex w-full items-start gap-[10px] rounded-[8px] px-[10px] py-[12px] text-left transition-colors",
-        "hover:bg-grey-light-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-50 dark:hover:bg-[#252525]",
+        "relative flex w-full items-start gap-[10px] rounded-[8px] px-[10px] py-[12px] text-left outline-none transition-colors",
+        "hover:bg-grey-light-300 focus-visible:ring-2 focus-visible:ring-primary-50 data-[highlighted]:bg-grey-light-300 dark:hover:bg-[#252525] dark:data-[highlighted]:bg-[#252525]",
         item.unread && "bg-grey-light-300 dark:bg-[#1e1e1e]",
+        className,
       )}
     >
       <span
@@ -51,4 +68,6 @@ export default function GoldenHippoBellItem({ onSelect }: { onSelect?: () => voi
       {item.unread ? <span aria-hidden className="size-[13px] flex-shrink-0 rounded-full bg-primary-50" /> : null}
     </button>
   );
-}
+});
+
+export default GoldenHippoBellItem;
