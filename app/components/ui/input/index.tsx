@@ -11,7 +11,7 @@ export const inputFieldShellClassName =
   "flex w-full gap-2 overflow-hidden rounded-[8px] border border-grey-80 bg-white px-4 py-4 shadow-[0px_0px_0px_4px_rgba(10,10,10,0.05)] transition-[border-color,box-shadow] duration-200 focus-within:border-primary-50 focus-within:shadow-[0px_0px_0px_4px_rgba(49,103,221,0.12)] dark:border-[#494949] dark:bg-[#1f1f1f] dark:shadow-[0px_0px_0px_4px_rgba(255,255,255,0.03)] dark:focus-within:border-primary-65 dark:focus-within:shadow-[0px_0px_0px_4px_rgba(97,140,232,0.15)]";
 
 export const inputFieldControlClassName =
-  "w-full flex-1 border-0 bg-transparent p-0 font-medium text-base leading-[22px] tracking-[-0.28px] text-grey-10 outline-none placeholder:text-grey-dark-800 disabled:cursor-not-allowed sm:tracking-[-0.32px] sm:placeholder:text-grey-dark-800/80 dark:text-white dark:placeholder:text-[#7d7d7d] sm:dark:placeholder:text-[#7d7d7d]/80";
+  "w-full flex-1 border-0 bg-transparent p-0 font-medium text-base leading-[22px] tracking-[-0.28px] text-grey-10 outline-none placeholder:text-drive-text-subtle disabled:cursor-not-allowed sm:tracking-[-0.32px] dark:text-white";
 
 /** The design's 40px field: 10px radius, hairline border, inset bevel. */
 export const inputFieldCompactShellClassName =

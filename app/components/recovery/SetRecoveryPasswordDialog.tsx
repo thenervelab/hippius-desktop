@@ -17,8 +17,8 @@ interface Props {
   onSuccess?: () => void;
   /**
    * Called after a failed save. Rust refuses to seal when an unlock
-   * password already exists for the account (set on Hippius Console or
-   * another device), so the parent re-probes and flips its row to
+   * password already exists for the account (set on the web or another
+   * device), so the parent re-probes and flips its row to
    * "Change Unlock Password" instead of offering "Set" again.
    */
   onError?: () => void;
@@ -52,7 +52,7 @@ const SetRecoveryPasswordDialog: React.FC<Props> = ({
     try {
       await sealAndUploadMnemonic(password);
       toast.success(
-        "Unlock password set. You can now access your files on other devices and Console."
+        "Unlock password set. Use it to open your files on the web and your other devices."
       );
       reset();
       onOpenChange(false);

@@ -83,7 +83,7 @@ const NoEntriesFound = ({
   isLoading = false,
   isSecondaryLoading = false,
   disabled = false,
-  disabledMessage = "Coming Soon",
+  disabledMessage = "Coming soon",
   cardView = false,
   className,
   fillHeight = false,

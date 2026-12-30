@@ -227,7 +227,7 @@ export default function UpdateDialog() {
     } catch (err) {
       console.error("Restart failed:", err);
       setStatus("complete");
-      toast.error("Unable to restart the app. Please restart manually.");
+      toast.error("Couldn't restart. Quit and reopen Hippius Drive.");
     }
   };
 
@@ -362,7 +362,8 @@ export default function UpdateDialog() {
           ? installPlan.hint
           : `Version ${update?.version} is ready to install.`;
       case "no-update":
-        return `Version ${currentVersion || "—"}. Check again later to stay current.`;
+        // No dash standing in for a version that has not been read yet.
+        return currentVersion ? `You have version ${currentVersion}.` : undefined;
       case "error":
         return errorDetail || UPDATE_FAILED_FALLBACK;
       case "restarting":

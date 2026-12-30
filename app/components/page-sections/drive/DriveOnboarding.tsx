@@ -625,6 +625,7 @@ const DriveOnboarding: React.FC<DriveOnboardingProps> = ({
             <FolderListEmptyState
               disabled={isStorageFull}
               onSyncFolder={startSyncFolder}
+              takesDrops
             />
           }
         />

@@ -11,6 +11,7 @@
 //! is the actual application entry point.
 
 mod api;
+pub mod app_lifecycle;
 mod app_state;
 pub mod auth;
 pub mod billing;
@@ -36,6 +37,7 @@ pub mod process_memory;
 pub mod recovery;
 pub mod recovery_binding;
 mod recovery_proof;
+pub mod recovery_seed_backup;
 pub mod release_channel;
 pub mod runtime_watchdog;
 pub mod shared_drives;
@@ -115,6 +117,7 @@ use crate::sync::remote::{
 use crate::sync::remote_rename::{create_remote_folder, rename_remote_file, rename_remote_folder};
 use crate::sync::remote_upload::{upload_files_to_remote_folder, upload_folder_to_remote_folder};
 use crate::sync::status::{app_close, get_all_drive_statuses, get_sync_engine_health};
+use crate::sync::sync_state::get_sync_state;
 use crate::tray::panel::{hide_tray_panel, toggle_tray_panel, tray_set_signed_in};
 use crate::updates::{
     check_for_update, current_release_channel, install_update, note_update_prompted, open_update_from_tray, release_channel_status, restart_blockers,
@@ -327,7 +330,16 @@ fn main() {
         warn!(?active, "hcfs CPU policy was already fixed; the UI priority cap is NOT in effect");
     }
 
+    // A launch at login (`--hidden`) keeps the window in the tray. Decided
+    // before the builder so the window is created hidden, not shown and then
+    // hidden (see `app_lifecycle::launch`).
+    let launched_hidden = crate::app_lifecycle::launch::decide_at_start();
+    info!(launched_hidden, "launch mode");
+
     let builder = Builder::default()
+        // Read by the window-event handler (closing hides to the tray only
+        // where a tray icon is shown), so managed before any window exists.
+        .manage(crate::app_lifecycle::Lifecycle::new(launched_hidden))
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_opener::init())
@@ -337,6 +349,13 @@ fn main() {
         // webview capability grants clipboard access.
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_fs::init())
+        // Open at login, always starting hidden. Settings drives it through
+        // `app_lifecycle::open_at_login`; no webview is granted its commands.
+        .plugin(
+            tauri_plugin_autostart::Builder::new()
+                .arg(crate::app_lifecycle::launch::HIDDEN_FLAG)
+                .build(),
+        )
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             let safe_argv = redact_argv_for_log(&argv);
             info!("Another instance attempted to start with argv: {:?}", safe_argv);
@@ -351,6 +370,11 @@ fn main() {
             // `hippius --record`: the Record shortcut, bound the same way.
             if crate::cli::argv_requests_record(&argv) {
                 crate::capture::commands::on_record_shortcut(app);
+                return;
+            }
+            // The login entry starting while the app already runs: it is
+            // meant to stay in the tray, so the window is left alone.
+            if crate::app_lifecycle::launch::argv_requests_hidden(argv.iter().skip(1)) {
                 return;
             }
             if let Some(window) = app.get_webview_window("main") {
@@ -436,6 +460,7 @@ fn main() {
             // Sync status
             get_sync_engine_health,
             get_all_drive_statuses,
+            get_sync_state,
             // File operations
             add_file,
             add_files,
@@ -686,6 +711,8 @@ fn main() {
             reset_unlock_password,
             resume_recovery_password_rotation,
             has_pending_rotation,
+            crate::recovery_seed_backup::get_recovery_seed_backup,
+            crate::recovery_seed_backup::mark_recovery_seed_saved,
             list_recoverable_accounts,
             recover_account_files,
             cancel_account_recovery,
@@ -807,6 +834,10 @@ fn main() {
             crate::capture::setup::capture_drive_status,
             crate::capture::setup::capture_drive_location,
             crate::capture::setup::capture_drive_create,
+            crate::sync::first_folder::first_folder_offer,
+            crate::sync::first_folder::first_folder_location,
+            crate::sync::first_folder::first_folder_choose,
+            crate::sync::first_folder::first_folder_create,
             crate::capture::commands::capture_preview_context,
             crate::capture::commands::capture_preview_pointer,
             crate::capture::commands::capture_preview_start_drag,
@@ -914,6 +945,10 @@ fn main() {
             sp_dismiss_sync_widget,
             // Chart data formatting
             calculate_storage_capacity,
+            // Settings, General: Open at login.
+            crate::app_lifecycle::open_at_login::open_at_login_state,
+            crate::app_lifecycle::open_at_login::set_open_at_login,
+            crate::app_lifecycle::open_at_login::take_open_at_login_notice,
         ]));
 
     let builder = setup(builder);
@@ -947,7 +982,15 @@ fn main() {
     let builder = builder.menu(crate::utils::app_name::macos_menu);
 
     info!("Running Tauri application...");
-    let app = builder.build(tauri::generate_context!()).expect("error while building tauri application");
+    let mut context = tauri::generate_context!();
+    if launched_hidden {
+        for window in &mut context.config_mut().app.windows {
+            if window.label == "main" {
+                window.visible = false;
+            }
+        }
+    }
+    let app = builder.build(context).expect("error while building tauri application");
 
     app.run(|app_handle, event| {
         match event {
@@ -977,6 +1020,13 @@ fn main() {
             #[cfg(any(unix, windows))]
             tauri::RunEvent::ExitRequested { api, code, .. } => {
                 use crate::app_state::{AppState, ExitDecision};
+
+                // A restart carries this launch's arguments, `--hidden`
+                // included: leave the marker that brings the window back
+                // when it is on screen now (`app_lifecycle::launch`).
+                if code == Some(tauri::RESTART_EXIT_CODE) {
+                    crate::app_lifecycle::launch::note_restart(app_handle);
+                }
 
                 let ExitDecision::Hold { start_grace } = app_handle.state::<AppState>().on_exit_requested(code) else {
                     return;
@@ -1036,9 +1086,13 @@ const FINDER_SHARE_FINAL_WAIT: std::time::Duration = std::time::Duration::from_s
 /// the app keeps running in the tray; Cmd+Q and the app menu's Quit Hippius
 /// let Tauri exit directly.
 ///
-/// On Windows/Linux the close is **not** cancelled — the window is destroyed
-/// normally and the process quits through [`crate::tray::panel::quit_desktop`],
-/// which the tray's Quit Hippius (`app_close`) also uses.
+/// On Windows and Linux it hides the window the same way wherever a tray
+/// icon is shown to bring it back (`app_lifecycle::tray_host`). On a Linux
+/// desktop with no tray host the close is **not** cancelled: the window is
+/// destroyed normally and the process quits through
+/// [`crate::tray::panel::quit_desktop`], which the tray's Quit Hippius
+/// (`app_close`) also uses. The first hide says once that the app is still
+/// running (`app_lifecycle::close_notice`).
 pub fn on_window_event(builder: Builder<Wry>) -> Builder<Wry> {
     builder.on_window_event(|window, event| {
         // Click-outside dismissal for the tray popover: when the panel loses
@@ -1059,6 +1113,9 @@ pub fn on_window_event(builder: Builder<Wry>) -> Builder<Wry> {
             crate::capture::commands::on_main_window_focused(window.app_handle());
             // A link activity notification's click brings the app forward.
             crate::shares::link_alerts::on_main_window_focused(window.app_handle());
+            // Linux: whether a tray icon is shown can change (an extension
+            // turned on); ask again, throttled, so the next close is right.
+            crate::app_lifecycle::tray_host::refresh(window.app_handle());
         }
 
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
@@ -1077,29 +1134,36 @@ pub fn on_window_event(builder: Builder<Wry>) -> Builder<Wry> {
                 if let Err(e) = window.hide() {
                     warn!("Failed to hide window: {e}");
                 }
+                // Once per computer: still running, and where Quit is.
+                crate::app_lifecycle::close_notice::on_window_hidden(window.app_handle());
             }
 
             #[cfg(not(target_os = "macos"))]
             {
                 // Mid-capture the close is the desktop's (the main window is
                 // hidden), not the user's: hide instead of quitting, so the
-                // recording is not thrown away with the app. No exit follows
-                // here, so cancelling is safe (H-003 is cancel THEN exit).
+                // recording is not thrown away with the app. Otherwise the
+                // close hides to the tray as on macOS, wherever a tray icon
+                // is shown to bring the window back (always on Windows; on
+                // Linux while a tray host runs, `app_lifecycle::tray_host`).
+                // No exit follows here, so cancelling is safe (H-003 is
+                // cancel THEN exit).
                 let phase = window.app_handle().state::<crate::app_state::AppState>().capture.current();
-                if !crate::capture::own_windows::closing_main_quits(phase) {
+                let mid_capture = !crate::capture::own_windows::closing_main_quits(phase);
+                if mid_capture || crate::app_lifecycle::tray_host::is_shown(window.app_handle()) {
                     api.prevent_close();
-                    info!(
-                        ?phase,
-                        "Window close requested during a capture: hiding the main window instead of quitting"
-                    );
+                    info!(?phase, mid_capture, "Window close requested: hiding the main window to the tray");
                     if let Err(e) = window.hide() {
                         warn!("Failed to hide window: {e}");
                     }
+                    crate::app_lifecycle::close_notice::on_window_hidden(window.app_handle());
                     return;
                 }
-                // Do not cancel the close: doing so and then exit(0) from
-                // inside the GTK/WebKit handler orphans the process (H-003).
-                info!("Window close requested — exiting app");
+                // No tray icon on this desktop (Linux without a tray host):
+                // a hidden window could not be brought back, so quit. Do not
+                // cancel the close: doing so and then exit(0) from inside
+                // the GTK/WebKit handler orphans the process (H-003).
+                info!("Window close requested with no tray icon shown: exiting app");
                 crate::tray::panel::quit_desktop(window.app_handle());
             }
         }
@@ -1329,6 +1393,8 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
         // Pre-create the (hidden) tray popover so the first tray click shows it
         // instantly instead of paying webview + route load cost on click.
         crate::tray::panel::prewarm(&app_handle);
+        // Linux: whether a tray icon is shown, before the first close.
+        crate::app_lifecycle::tray_host::refresh(&app_handle);
 
         let win = app.get_webview_window("main").expect("main window not found");
 
@@ -1371,11 +1437,10 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
             // failures below — so a broken database still surfaces a window the
             // FE can render its error state in, rather than an invisible,
             // seemingly-hung app.
-            let show_main = || {
-                if let Some(win) = app_handle.get_webview_window("main") {
-                    let _ = win.show();
-                }
-            };
+            //
+            // A launch at login stays hidden in the tray instead
+            // (`app_lifecycle::launch::reveal_main`).
+            let show_main = || crate::app_lifecycle::launch::reveal_main(&app_handle);
 
             // Database initialization. A failure here is fatal, but it must NOT
             // panic: a panic inside `tauri::async_runtime::spawn` is swallowed by
@@ -1487,6 +1552,9 @@ pub fn setup(builder: Builder<Wry>) -> Builder<Wry> {
                     crate::finder_bridge::enablement::ensure_finder_extension_at_launch(handle).await;
                 });
             }
+
+            // Open at login is on by default: turned on once per computer.
+            tauri::async_runtime::spawn(crate::app_lifecycle::open_at_login::apply_default_at_launch(app_handle.clone()));
 
             // Keep asking for a newer version for as long as the app runs.
             // Startup checks once and the menu checks on demand, so a copy left

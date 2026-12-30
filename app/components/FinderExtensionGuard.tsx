@@ -29,7 +29,7 @@ const NUDGE_DESCRIPTION =
  * Hippius in Settings" is advice they cannot follow.
  */
 const SETTINGS_FALLBACK_DESCRIPTION =
-  "Open System Settings › General › Login Items & Extensions › File Providers, then turn on Hippius. If Hippius is not listed there at all, restart your Mac — macOS sometimes fails to register the extension, and a restart makes it re-scan.";
+  "Open System Settings › General › Login Items & Extensions › File Providers, then turn on Hippius. If Hippius is not listed there, restart your Mac. macOS sometimes misses the extension until it restarts.";
 
 /**
  * Deliberately does not promise the menu item is there *now*. Finder loads a

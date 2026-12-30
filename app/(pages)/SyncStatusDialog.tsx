@@ -14,6 +14,7 @@ import type { FileProgress, SyncSnapshot } from "../lib/types/syncSnapshot";
 import SyncStatusHeader from "./SyncStatusHeader";
 import SyncStatusList from "./SyncStatusList";
 import SyncStatusDetails from "./SyncStatusDetails";
+import SyncAnnouncer, { getSyncPhase } from "./SyncAnnouncer";
 import { selectLiveTransferBytes } from "./syncStatusDialogLogic";
 import {
   formatCompactBytes,
@@ -192,6 +193,9 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
     />
   );
 
+  const phaseState = { isRetrying, hasFailed, isDone, isPreparing };
+  const title = getPanelTitle(snapshot, phaseState);
+
   return (
     <section
       aria-label="Sync status"
@@ -199,13 +203,14 @@ const SyncStatusDialog: React.FC<SyncStatusDialogProps> = ({
       className="pointer-events-auto flex w-[378px] max-w-full origin-bottom-right animate-widget-grow-0.3 flex-col overflow-hidden rounded-panel border border-drive-border bg-drive-overlay font-sans shadow-overlay motion-reduce:animate-none"
     >
       <SyncStatusHeader
-        title={getPanelTitle(snapshot, { isRetrying, hasFailed, isDone, isPreparing })}
+        title={title}
         status={status}
         details={details}
         canExpand={canExpand}
         isOpen={isOpen}
         onToggle={toggleExpanded}
       />
+      <SyncAnnouncer phase={getSyncPhase(phaseState)} text={title} />
       <div data-testid="sync-status-details" className="sr-only">
         {isOpen ? status : null}
         {details}

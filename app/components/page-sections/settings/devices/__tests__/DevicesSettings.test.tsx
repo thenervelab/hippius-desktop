@@ -22,7 +22,15 @@ vi.mock("@/app/lib/wallet-auth-context", () => ({
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("sonner", () => ({ toast }));
 
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const openUrl = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl }));
+
+import { Provider, createStore } from "jotai";
 import DevicesSettings from "../DevicesSettings";
+import { settingSpotlightAtom } from "../../search/settingsSearchState";
+import { APP_STORE_URL, GOOGLE_PLAY_URL } from "../deviceCopy";
 
 const NOW_S = Math.floor(Date.now() / 1000);
 
@@ -52,10 +60,13 @@ const LAPTOP = device({ deviceId: "c".repeat(32), platform: "windows", platformN
 
 function renderSection() {
   const client = new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
-  return { client, ...render(
-    <QueryClientProvider client={client}>
-      <DevicesSettings />
-    </QueryClientProvider>,
+  const store = createStore();
+  return { client, store, ...render(
+    <Provider store={store}>
+      <QueryClientProvider client={client}>
+        <DevicesSettings />
+      </QueryClientProvider>
+    </Provider>,
   ) };
 }
 
@@ -67,6 +78,8 @@ beforeEach(() => {
   tauri.reset();
   toast.success.mockReset();
   toast.error.mockReset();
+  router.replace.mockReset();
+  openUrl.mockReset();
 });
 
 describe("DevicesSettings", () => {
@@ -198,5 +211,36 @@ describe("DevicesSettings", () => {
     expect(screen.getByRole("button", { name: "Unlink iPhone 15 Pro" })).toBeDisabled();
     finish();
     await waitFor(() => expect(screen.getByRole("button", { name: "Unlink Work PC" })).toBeEnabled());
+  });
+});
+
+describe("DevicesSettings, this computer and the phone app", () => {
+  it("renames this computer in General, lighting its Device name row", async () => {
+    tauri.onInvoke("list_account_devices", () => ({ available: true, devices: [THIS, PHONE] }));
+    const { store } = renderSection();
+    const rows = await screen.findAllByTestId("device-row");
+    fireEvent.click(within(rows[0]).getByRole("button", { name: "Rename this computer" }));
+    expect(router.replace).toHaveBeenCalledWith("/settings?section=general");
+    expect(store.get(settingSpotlightAtom)?.id).toBe("device-name");
+    // Only this computer is renamed here; the others keep Unlink.
+    expect(within(rows[1]).queryByRole("button", { name: /rename/i })).not.toBeInTheDocument();
+  });
+
+  it("offers the phone app from both stores in the browser", async () => {
+    tauri.onInvoke("list_account_devices", () => ({ available: true, devices: [THIS] }));
+    renderSection();
+    await screen.findByText("Desk Mac");
+    expect(screen.getByText("Mobile app")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "App Store" }));
+    fireEvent.click(screen.getByRole("button", { name: "Google Play" }));
+    await waitFor(() => expect(openUrl).toHaveBeenCalledTimes(2));
+    expect(openUrl).toHaveBeenNthCalledWith(1, APP_STORE_URL);
+    expect(openUrl).toHaveBeenNthCalledWith(2, GOOGLE_PLAY_URL);
+  });
+
+  it("still offers the phone app when the device list cannot be read", async () => {
+    tauri.onInvoke("list_account_devices", () => Promise.reject({ kind: "Api", message: "nope" }));
+    renderSection();
+    expect(await screen.findByRole("button", { name: "Google Play" })).toBeInTheDocument();
   });
 });

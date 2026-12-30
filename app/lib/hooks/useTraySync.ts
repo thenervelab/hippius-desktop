@@ -12,11 +12,13 @@ import {
 } from "@/app/lib/tray/trayWindowActions";
 
 import { VM_FEATURE_ENABLED } from "@/app/lib/featureFlags";
-import type { SyncSnapshot } from "../types/syncSnapshot";
+import { EMPTY_SNAPSHOT, type SyncSnapshot } from "../types/syncSnapshot";
 import { errorMessage } from "@/app/lib/utils/errorUtils";
 import { singleFlight } from "@/app/lib/utils/singleFlight";
 import { deriveTrayIconState } from "@/app/lib/tray/trayIconState";
 import { TRAY_TOOLTIP_NAME, getTrayTooltip } from "@/app/lib/tray/traySyncSummary";
+import { getSyncStateReport, subscribeSyncState } from "@/app/lib/sync/syncStateStore";
+import { syncStateLabel, type SyncStateReport } from "@/app/lib/sync/syncState";
 import { isLinuxPlatform as detectLinuxPlatform } from "@/lib/utils/isMacPlatform";
 
 /* ─ IDs ───────────────────────────────────────────────────────── */
@@ -53,6 +55,10 @@ let trayInitStarted = false;
 // Items shown in the attached right-click context menu, tracked so the
 // login-status watcher can enable/disable them as auth changes.
 let openFilesItem: MenuItem | null = null;
+/** Linux only: the menu's first line, the sync state (the menu is all Linux has). */
+let syncStatusItem: MenuItem | null = null;
+/** The newest snapshot, so a sync state change can rewrite the tooltip. */
+let lastTraySnapshot: SyncSnapshot = EMPTY_SNAPSHOT;
 let openVmItem: MenuItem | null = null;
 
 /* ─ Completion latch — keeps "complete" icon visible after the backend
@@ -150,6 +156,7 @@ async function refreshLoginStatus(): Promise<boolean> {
 // at its items so the login-status watcher (`updateOpenFilesMenuItem` /
 // `updateOpenVmMenuItem`) enables/disables the entries the user actually sees.
 const CTX_OPEN_HIPPIUS_ID = "tray-ctx-open-hippius";
+const CTX_SYNC_STATUS_ID = "tray-ctx-sync-status";
 const CTX_OPEN_FILES_ID = "tray-ctx-open-files";
 const CTX_OPEN_VM_ID = "tray-ctx-open-vm";
 const CTX_QUIT_ID = "tray-ctx-quit";
@@ -190,8 +197,16 @@ async function buildTrayContextMenu(): Promise<Menu> {
   // left-click event), so it leads with "Open Hippius" → reveal the main window.
   // macOS/Windows omit it: their left-click already opens the popover, whose
   // header has its own Open Hippius button.
-  const leadingItems: MenuItem[] = [];
+  const leadingItems: Array<MenuItem | PredefinedMenuItem> = [];
   if (isLinuxPlatform) {
+    // Linux has no popover, so the menu says how syncing is going, as a
+    // line that is not a button.
+    syncStatusItem = await MenuItem.new({
+      id: CTX_SYNC_STATUS_ID,
+      text: syncStatusMenuText(getSyncStateReport()),
+      enabled: false,
+    });
+    leadingItems.push(syncStatusItem, await PredefinedMenuItem.new({ item: "Separator" }));
     leadingItems.push(
       await MenuItem.new({
         id: CTX_OPEN_HIPPIUS_ID,
@@ -255,6 +270,25 @@ async function buildTrayContextMenu(): Promise<Menu> {
       quit,
     ],
   });
+}
+
+/** The Linux menu's sync line: Rust's state, worded as everywhere else. */
+export function syncStatusMenuText(report: SyncStateReport | null): string {
+  return report ? syncStateLabel(report.state) : "Checking sync status";
+}
+
+/**
+ * Rust's sync state changed: say it in the tooltip and, on Linux, the menu.
+ * The snapshot watcher writes the tooltip too, with the same function, so
+ * whichever runs last says the same thing.
+ */
+function onSyncStateChanged() {
+  const report = getSyncStateReport();
+  if (!isUserLoggedIn()) return;
+  void setTrayTooltip(getTrayTooltip(lastTraySnapshot, report));
+  if (syncStatusItem) {
+    syncStatusItem.setText(syncStatusMenuText(report)).catch((e: unknown) => logTrayAction("Failed to update the sync line", e));
+  }
 }
 
 /**
@@ -381,6 +415,9 @@ export function useTrayInit(isAuthenticated: boolean) {
       // disables the context-menu items) after the tray exists.
       startSyncActivityWatcher();
       startLoginStatusWatcher();
+      // For the app's whole run, like the snapshot watcher: the tray
+      // outlives every page.
+      subscribeSyncState(onSyncStateChanged);
       void listen(TRAY_ICON_RELEASED_EVENT, () => {
         trayIconState = "unknown";
         void setTrayIconSyncing(lastIconRequest.isSyncing, lastIconRequest.isCompleted);
@@ -620,7 +657,8 @@ function startSyncActivityWatcher() {
 
       // Before the icon's dedup: the remaining count can change while the
       // icon's signature does not.
-      await setTrayTooltip(getTrayTooltip(progress));
+      lastTraySnapshot = progress;
+      await setTrayTooltip(getTrayTooltip(progress, getSyncStateReport()));
 
       const { icon, latch, signature } = deriveTrayIconState(progress, {
         complete: latchedComplete,

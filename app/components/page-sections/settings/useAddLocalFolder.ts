@@ -71,10 +71,13 @@ export function useAddLocalFolder({
   open,
   onClose,
   onSuccess,
+  initialPath,
 }: {
   open: boolean;
   onClose: () => void;
   onSuccess: (newLabel?: string) => void;
+  /** Chosen as the dialog opens (a folder dropped on the window). */
+  initialPath?: string;
 }) {
   const { polkadotAddress, getMnemonic } = useWalletAuth();
   const { checkEligibility } = useCreditCheck();
@@ -209,16 +212,22 @@ export function useAddLocalFolder({
   // A choice left from an earlier time (the drive password setup closed
   // the dialog and was cancelled, or a failure was said in a toast) is not
   // shown the next time the dialog opens: it opens empty.
-  const wasOpen = useRef(open);
+  // A folder handed in (one dropped on the window) is the choice it opens
+  // with, including when it was open from the first render.
+  const wasOpen = useRef(false);
   useEffect(() => {
     if (open && !wasOpen.current) {
-      setSelectedPath("");
-      setFolderName("");
       setHostedBy(null);
-      setError(null);
+      if (initialPath) {
+        choose(initialPath);
+      } else {
+        setSelectedPath("");
+        setFolderName("");
+        setError(null);
+      }
     }
     wasOpen.current = open;
-  }, [open]);
+  }, [open, initialPath, choose]);
 
   const doAdd = async () => {
     if (!polkadotAddress || !selectedPath) return;

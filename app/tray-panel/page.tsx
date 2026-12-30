@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent 
 import dynamic from "next/dynamic";
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { Upload, Check, AlertCircle } from "lucide-react";
+import { Upload, Check, AlertCircle, CirclePause, WifiOff } from "lucide-react";
 import "./tray-panel.css";
 import TrayTiles from "./TrayTiles";
 import TrayHeaderMenu from "./TrayHeaderMenu";
@@ -26,6 +26,7 @@ import {
   type TrayTab,
 } from "@/app/lib/tray/trayTab";
 import type { SyncSnapshot } from "@/app/lib/types/syncSnapshot";
+import type { SyncStateReport } from "@/app/lib/sync/syncState";
 import {
   dedupKey,
   type UploadFeedItem,
@@ -80,6 +81,7 @@ export default function TrayPanelPage() {
     feed,
     captures,
     snapshot,
+    syncState,
     unreadCount,
     chatUnread,
     updateVersion,
@@ -191,7 +193,7 @@ export default function TrayPanelPage() {
           )}
           {/* One line in place of the old sync card; the same summary
               (`getTraySyncSummary`) said shortly. */}
-          <SyncLine snapshot={snapshot} />
+          <SyncLine snapshot={snapshot} report={syncState} />
         </div>
 
         <div
@@ -476,16 +478,20 @@ function TabSwitch({
 const SYNC_LINE_TONE = {
   synced: "text-drive-text-muted",
   active: "text-drive-accent-link",
+  attention: "text-drive-text-muted",
   failed: "text-drive-danger",
+  idle: "text-drive-text-muted",
 } as const;
 
 /**
- * The sync status in one short line beside the tabs: "All synced" with a
- * green check, "Uploading 2 · 64%" with a ring, or the failures in the
- * error tone. The fuller sentence is its tooltip and is read out with it.
+ * The sync status in one short line beside the tabs, from Rust's one sync
+ * state: "Up to date" with a green check, "Uploading 2 · 64%" with a ring,
+ * "Paused" or "Offline" with an amber mark, or what needs the user ("Sign
+ * in to sync", "Storage full", "3 can't sync") in the error tone. The fuller
+ * sentence is its tooltip and is read out with it.
  */
-function SyncLine({ snapshot }: { snapshot: SyncSnapshot }) {
-  const line = getTraySyncLine(snapshot);
+function SyncLine({ snapshot, report }: { snapshot: SyncSnapshot; report: SyncStateReport | null }) {
+  const line = getTraySyncLine(snapshot, report);
   return (
     <span
       role="status"
@@ -498,7 +504,13 @@ function SyncLine({ snapshot }: { snapshot: SyncSnapshot }) {
         <Check className="size-3.5 shrink-0 text-drive-success" strokeWidth={3} aria-hidden />
       ) : line.tone === "failed" ? (
         <AlertCircle className="size-3.5 shrink-0" aria-hidden />
-      ) : (
+      ) : line.tone === "attention" ? (
+        report?.state.kind === "offline" ? (
+          <WifiOff className="size-3.5 shrink-0 text-drive-warning" aria-hidden />
+        ) : (
+          <CirclePause className="size-3.5 shrink-0 text-drive-warning" aria-hidden />
+        )
+      ) : line.tone === "idle" ? null : (
         <ProgressRing value={line.percent} />
       )}
       <span className="truncate leading-4">{line.text}</span>

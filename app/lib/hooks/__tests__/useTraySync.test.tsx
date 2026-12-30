@@ -33,6 +33,7 @@ const mocks = vi.hoisted(() => {
   const listenedEvents: string[] = [];
   let snapshotListener: ((e: { payload: unknown }) => void) | null = null;
   let releasedListener: ((e: { payload: unknown }) => void) | null = null;
+  let syncStateListener: ((e: { payload: unknown }) => void) | null = null;
 
   // A syncing snapshot — only the fields `deriveTrayIconState` reads matter.
   const SYNCING_SNAPSHOT = {
@@ -140,6 +141,10 @@ const mocks = vi.hoisted(() => {
       releasedListener = h;
     },
     getReleasedListener: () => releasedListener,
+    setSyncStateListener: (h: (e: { payload: unknown }) => void) => {
+      syncStateListener = h;
+    },
+    getSyncStateListener: () => syncStateListener,
   };
 });
 
@@ -172,6 +177,7 @@ vi.mock("@tauri-apps/api/event", () => ({
     mocks.listenedEvents.push(event);
     if (event === "sync_progress_snapshot") mocks.setSnapshotListener(handler);
     if (event === "capture_tray_icon_released") mocks.setReleasedListener(handler);
+    if (event === "sync_state_changed") mocks.setSyncStateListener(handler);
     return () => {
       /* noop unlisten */
     };
@@ -375,7 +381,7 @@ describe("useTrayInit: after a recording's mark", () => {
     mocks.getReleasedListener()!({ payload: null });
     await waitFor(() => expect(mocks.setMenuCalls.length).toBe(1));
     const texts = (mocks.setMenuCalls[0].items ?? []).map((i) => i.text);
-    expect(texts[0]).toBe("Open Hippius Drive");
+    expect(texts).toContain("Open Hippius Drive");
     expect(texts).toContain("Quit Hippius Drive");
     // Reported like every attach, so a recording started meanwhile gets its
     // own menu back from Rust.
@@ -503,7 +509,9 @@ describe("useTrayInit — Linux context menu", () => {
     await waitFor(() => expect(mocks.trayNewCalls.length).toBe(1));
 
     const texts = (mocks.trayNewCalls[0].menu?.items ?? []).map((i) => i.text);
-    expect(texts[0]).toBe("Open Hippius Drive");
+    // The sync line first (not a button), then the way to open the app.
+    expect(texts[0]).toBe("Checking sync status");
+    expect(texts[2]).toBe("Open Hippius Drive");
     // One way to open the window, not two.
     expect(texts).not.toContain("Open Drive");
     // On Linux the menu shows on left-click.
@@ -511,6 +519,50 @@ describe("useTrayInit — Linux context menu", () => {
       (mocks.trayNewCalls[0] as { showMenuOnLeftClick?: boolean })
         .showMenuOnLeftClick,
     ).toBe(true);
+  });
+});
+
+describe("useTrayInit: the one sync state", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const report = (state: unknown) => ({ payload: { state, lastSyncedAt: null, folders: [] } });
+
+  it("never calls a paused, offline or failing computer up to date", async () => {
+    await mountTray();
+    await waitFor(() => expect(mocks.getSyncStateListener()).toBeTruthy());
+    await waitFor(() => expect(mocks.setTooltipCalls.length).toBeGreaterThan(0));
+
+    const last = () => mocks.setTooltipCalls[mocks.setTooltipCalls.length - 1];
+    mocks.getSyncStateListener()!(report({ kind: "paused" }));
+    await waitFor(() => expect(last()).toBe("Hippius Drive: paused"));
+    mocks.getSyncStateListener()!(report({ kind: "offline" }));
+    await waitFor(() => expect(last()).toBe("Hippius Drive: offline"));
+    mocks.getSyncStateListener()!(report({ kind: "failed", files: 3 }));
+    await waitFor(() => expect(last()).toBe("Hippius Drive: 3 files can't sync"));
+    mocks.getSyncStateListener()!(report({ kind: "storageFull" }));
+    await waitFor(() => expect(last()).toBe("Hippius Drive: storage full"));
+  });
+
+  it("asks Rust for the state once it is listening", async () => {
+    await mountTray();
+    await waitFor(() => expect(mocks.invokeCmds).toContain("get_sync_state"));
+    expect(mocks.listenedEvents).toContain("sync_state_changed");
+  });
+
+  it("keeps the Linux menu's sync line in step", async () => {
+    setUserAgent("Mozilla/5.0 (X11; Linux x86_64) webkit2gtk");
+    await mountTray();
+    await waitFor(() => expect(mocks.trayNewCalls.length).toBe(1));
+    await waitFor(() => expect(mocks.getSyncStateListener()).toBeTruthy());
+    const line = () => (mocks.trayNewCalls[0].menu?.items ?? [])[0] as { text: string; enabled?: boolean };
+    expect(line().enabled).toBe(false);
+
+    mocks.getSyncStateListener()!(report({ kind: "syncing", files: 12 }));
+    await waitFor(() => expect(line().text).toBe("Syncing 12 files"));
+    mocks.getSyncStateListener()!(report({ kind: "upToDate" }));
+    await waitFor(() => expect(line().text).toBe("Up to date"));
   });
 });
 
