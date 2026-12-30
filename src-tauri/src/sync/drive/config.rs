@@ -123,6 +123,9 @@ pub async fn save_hcfs_config(
     drive_password: String,
 ) -> Result<()> {
     let account_id = state.require_session_account(&account_id)?;
+    // Only "Set up sync" calls this, with a password the user just chose: the
+    // unlock password's rule, re-checked here so the dialog is not the gate.
+    crate::recovery::reject_if_weak(&drive_password)?;
     validate_server_url(&server_url)?;
     let server_url = normalize_for_region_probe(&server_url);
     let db = state.pool()?;
@@ -529,5 +532,38 @@ mod tests {
             health_probe_url("https://arion.hippius.com/"),
             Some("https://arion.hippius.com//health".to_string())
         );
+    }
+
+    /// "Set up sync" holds a new sync password to the unlock password's rule:
+    /// the 8 characters it once took are refused, and so is a long weak one.
+    #[test]
+    fn a_new_sync_password_needs_the_unlock_passwords_rule() {
+        for weak in ["", "abcdefgh", "password1234"] {
+            assert!(
+                matches!(crate::recovery::reject_if_weak(weak), Err(crate::error::AppError::Validation(_))),
+                "{weak:?} must be refused"
+            );
+        }
+        assert!(crate::recovery::reject_if_weak("violet octopus hammer spruce").is_ok());
+    }
+
+    /// Both commands that take a password typed in "Set up sync" check it
+    /// before they save anything; the dialog alone is not the gate.
+    #[test]
+    fn both_set_up_sync_commands_check_the_password_first() {
+        fn body<'a>(src: &'a str, start: &str) -> &'a str {
+            let from = src.find(start).expect(start);
+            let rest = &src[from..];
+            &rest[..rest.find("\n}\n").expect("end of fn")]
+        }
+        let save = body(include_str!("config.rs"), "pub async fn save_hcfs_config(");
+        let setup = body(include_str!("lifecycle.rs"), "pub async fn setup_and_init_sync(");
+        for (name, src, write) in [
+            ("save_hcfs_config", save, "INSERT INTO hcfs_config"),
+            ("setup_and_init_sync", setup, "save_hcfs_config_internal("),
+        ] {
+            let check = src.find("reject_if_weak(").unwrap_or_else(|| panic!("{name} must check the password"));
+            assert!(check < src.find(write).expect(write), "{name} checks before it writes");
+        }
     }
 }

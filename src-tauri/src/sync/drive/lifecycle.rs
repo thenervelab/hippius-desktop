@@ -93,6 +93,9 @@ pub async fn setup_and_init_sync(
     use tauri::Manager;
     let state = app.state::<crate::app_state::AppState>();
     let account_id = state.require_session_account(&account_id)?;
+    // The password was just chosen in "Set up sync": the unlock password's
+    // rule, checked before anything is saved or started.
+    crate::recovery::reject_if_weak(&password)?;
     let pool = state.pool()?;
 
     // Enforce the plan's storage allowance at the IPC boundary before any
