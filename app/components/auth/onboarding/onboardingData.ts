@@ -43,8 +43,10 @@ export interface OnboardingPill {
  *   hard-coded keys, since the user can change it in Settings.
  * - `accessKeySeedNote`: the recovery seed reminder, for access-key accounts
  *   only. Google, Apple and GitHub accounts never see a seed.
+ * - `firstFolder`: the Hippius Drive folder a new account is given, for an
+ *   account with no drive yet only (Rust's `first_folder_offer`).
  */
-export type OnboardingExtra = "captureShortcut" | "accessKeySeedNote";
+export type OnboardingExtra = "captureShortcut" | "accessKeySeedNote" | "firstFolder";
 
 export interface OnboardingScreen {
   id: number;
@@ -113,6 +115,7 @@ export const ONBOARDING_SCREENS: OnboardingScreen[] = [
       { text: "Choose which folders", icon: FolderCheck },
       { text: "Available offline", icon: HardDrive },
     ],
+    extra: "firstFolder",
     previewImage: "/assets/onboarding/sync.webp",
     previewImageDark: "/assets/onboarding/sync-dark.webp",
     previewLeft: "0%",
