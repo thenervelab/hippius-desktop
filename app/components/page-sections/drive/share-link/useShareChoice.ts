@@ -36,7 +36,9 @@ export function useShareChoice({
   onConfirm: (choice: ShareChoice, offered: SwitchSource | null) => void;
 }) {
   const [visibility, setVisibility] = useState<ShareVisibility>("public");
-  const [ttl, setTtl] = useState<ShareTtl>("24h");
+  // A new link lasts 7 days unless changed: the same default as the share
+  // dialogs on the web and on the phone.
+  const [ttl, setTtl] = useState<ShareTtl>("7d");
   // Pre-filled with a generated password the first time the user switches to
   // "Password protected", so the common path is strong-by-default and the user
   // can still overwrite it. Empty until then, so we never generate one for a
