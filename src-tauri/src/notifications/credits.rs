@@ -833,6 +833,9 @@ pub async fn create_sync_notification_inner(
     let timestamp = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ").to_string();
     let subtype = format!("{}-{timestamp}", outcome.subtype_prefix());
     let title = outcome.list_title(&files);
+    // A finished sync is news, not something to act on: it is kept in the
+    // list but saved as read, so the bell's count is only what needs the user.
+    let is_unread = i32::from(!matches!(outcome, SyncNotificationOutcome::Success));
 
     let id = sqlx::query(
         r"
@@ -841,13 +844,14 @@ pub async fn create_sync_notification_inner(
             title_text, description, link_text, link,
             is_unread, creation_time, is_deleted, release_notes
         )
-        VALUES (?, 'Files', ?, ?, ?, 'View Files', '/files', 1, CAST(strftime('%s','now') * 1000 AS INTEGER), 0, ?)
+        VALUES (?, 'Files', ?, ?, ?, 'View Files', '/files', ?, CAST(strftime('%s','now') * 1000 AS INTEGER), 0, ?)
         ",
     )
     .bind(user_address)
     .bind(&subtype)
     .bind(title)
     .bind(description)
+    .bind(is_unread)
     .bind(files.details_json)
     .execute(pool)
     .await?

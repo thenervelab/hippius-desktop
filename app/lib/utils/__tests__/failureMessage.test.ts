@@ -124,7 +124,7 @@ describe("failureMessage", () => {
     // Must read identically to Rust's
     // `FileFailureKindPayload::Gone::display_reason()`.
     const msg = failureMessage({ ...base, kind: "gone" });
-    expect(msg).toBe("File disappeared before upload. Retrying soon.");
+    expect(msg).toBe("The file was moved or deleted before it uploaded.");
     expect(msg.toLowerCase()).not.toContain("connection");
   });
 

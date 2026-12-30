@@ -214,7 +214,7 @@ const FileStatusBadge: FC<{
           data-testid="sync-status-failed"
           role={onRetry ? "button" : undefined}
           tabIndex={onRetry ? 0 : undefined}
-          aria-label={onRetry ? "Upload failed. Click to retry." : "Upload failed"}
+          aria-label={onRetry ? "Upload failed. Retry" : "Upload failed"}
           onClick={
             onRetry
               ? (e) => {

@@ -19,15 +19,15 @@ import type { DriveListing } from "./useDriveListing";
 import type { DriveNavigation } from "./useDriveNavigation";
 import type { DriveRouteState } from "./useDriveRouteState";
 import type { DriveSetup } from "./useDriveSetup";
-import type { DriveSources } from "./useDriveSources";
+import type { DriveHeaderStats, DriveSources } from "./useDriveSources";
 import type { DriveUploadRoom } from "./useDriveUploadRoom";
 import type { OpenDrive } from "./useOpenDrive";
 
 interface DriveViewProps {
   viewMode: "list" | "card";
   onViewModeChange: (mode: "list" | "card") => void;
-  formattedStorageSize: string;
-  displayedFileCount: number | string;
+  /** The open drive's own figures; `null` when they are not known here. */
+  driveTotals: DriveHeaderStats | null;
   sources: DriveSources;
   route: DriveRouteState;
   browsedDrive: BrowsedDrive;
@@ -43,8 +43,7 @@ interface DriveViewProps {
 export default function DriveView({
   viewMode,
   onViewModeChange,
-  formattedStorageSize,
-  displayedFileCount,
+  driveTotals,
   sources,
   route,
   browsedDrive,
@@ -226,10 +225,12 @@ export default function DriveView({
   );
 
   // Inside a folder the drive's totals would answer another question: the
-  // folder's own are given instead, as far as its level says them.
-  const totals = isNested
-    ? folderTotals(isLoading ? [] : allData, !browsePagedOnServer || allData.length === browseTotalItems)
-    : { size: formattedStorageSize, files: displayedFileCount };
+  // folder's own are given instead, as far as its level says them. So are a
+  // drive's whose totals are not known here (a shared drive at its root).
+  const totals =
+    isNested || !driveTotals
+      ? folderTotals(isLoading ? [] : allData, !browsePagedOnServer || allData.length === browseTotalItems)
+      : { size: driveTotals.formattedStorageSize, files: driveTotals.displayedFileCount };
 
   const driveHeader = (
     <DriveHeader

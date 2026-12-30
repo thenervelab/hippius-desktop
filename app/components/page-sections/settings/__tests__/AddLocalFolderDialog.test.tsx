@@ -147,6 +147,21 @@ describe("AddLocalFolderDialog", () => {
     expect(submit()).toBeDisabled();
   });
 
+  // A folder dropped on the window with no drive yet opens this dialog with
+  // it chosen, so one click makes it the first drive.
+  it("opens with a folder handed to it already chosen", async () => {
+    const onSuccess = vi.fn();
+    render(
+      <Provider store={createStore()}>
+        <AddLocalFolderDialog open onClose={vi.fn()} onSuccess={onSuccess} initialPath="/Users/me/Trip" />
+      </Provider>,
+    );
+    expect(await screen.findByText("/Users/me/Trip")).toBeInTheDocument();
+    fireEvent.click(submit());
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith("work-2"));
+    expect(added()).toEqual([{ accountId: "5Me", path: "/Users/me/Trip", folderName: "Trip", mnemonic: null }]);
+  });
+
   // Only drops on the main window: a drop on the tray popover is not this dialog's.
   it("hears drops on the main window only, never every window's", async () => {
     renderDialog();

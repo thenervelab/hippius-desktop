@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getTraySyncLine, getTraySyncSummary, getTrayTooltip } from "../traySyncSummary";
+import type { SyncState, SyncStateReport } from "@/app/lib/sync/syncState";
 import {
   EMPTY_SNAPSHOT,
   type FileProgress,
@@ -103,7 +104,7 @@ describe("getTraySyncSummary", () => {
         effectiveCompleted: true,
         widgetVisible: true,
         files: [
-          errorFile("vanished.tmp", "File disappeared before upload. Retrying soon."),
+          errorFile("vanished.tmp", "The file was moved or deleted before it uploaded."),
         ],
       }),
     );
@@ -213,8 +214,8 @@ describe("getTraySyncSummary", () => {
 });
 
 describe("getTraySyncLine", () => {
-  it("reads All synced when idle, and when a session finished", () => {
-    expect(getTraySyncLine(EMPTY_SNAPSHOT)).toMatchObject({ tone: "synced", text: "All synced" });
+  it("reads Up to date when idle, and when a session finished", () => {
+    expect(getTraySyncLine(EMPTY_SNAPSHOT)).toMatchObject({ tone: "synced", text: "Up to date" });
     const done = getTraySyncLine(
       snap({
         totalFiles: 3,
@@ -225,7 +226,7 @@ describe("getTraySyncLine", () => {
         widgetVisible: true,
       }),
     );
-    expect(done).toMatchObject({ tone: "synced", text: "All synced", detail: "3 of 3 files synced" });
+    expect(done).toMatchObject({ tone: "synced", text: "Up to date", detail: "3 of 3 files synced" });
   });
 
   it("counts the files still to go and the percent while uploading", () => {
@@ -323,5 +324,115 @@ describe("getTrayTooltip", () => {
     expect(
       getTrayTooltip(snap({ totalFiles: 1, actualTotal: 1, statusVariant: "error", widgetVisible: true })),
     ).toBe("Hippius Drive: sync failed");
+  });
+});
+
+function reportOf(state: SyncState): SyncStateReport {
+  return { state, lastSyncedAt: null, folders: [] };
+}
+
+const UPLOADING = snap({
+  totalFiles: 5,
+  actualTotal: 5,
+  syncedCount: 3,
+  overallPercent: 64,
+  effectiveInProgress: true,
+  widgetVisible: true,
+});
+
+describe("getTraySyncLine with Rust's sync state", () => {
+  it("never reads up to date while paused, offline or failing, whatever the snapshot", () => {
+    // An idle snapshot: the case that used to say "All synced".
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "paused" }))).toMatchObject({
+      tone: "attention",
+      text: "Paused",
+    });
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "offline" }))).toMatchObject({
+      tone: "attention",
+      text: "Offline",
+    });
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "needsSignIn" }))).toMatchObject({
+      tone: "failed",
+      text: "Sign in to sync",
+    });
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "storageFull" }))).toMatchObject({
+      tone: "failed",
+      text: "Storage full",
+    });
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "failed", files: 3 }))).toMatchObject({
+      tone: "failed",
+      text: "3 can't sync",
+    });
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "noFolders" }))).toMatchObject({
+      tone: "idle",
+      text: "No folders",
+    });
+  });
+
+  it("says up to date only when Rust does", () => {
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "upToDate" }))).toMatchObject({
+      tone: "synced",
+      text: "Up to date",
+    });
+  });
+
+  it("keeps the snapshot's count and percent while syncing", () => {
+    expect(getTraySyncLine(UPLOADING, reportOf({ kind: "syncing", files: 2 }))).toMatchObject({
+      tone: "active",
+      text: "Uploading 2 · 64%",
+      percent: 64,
+    });
+  });
+
+  it("says syncing from Rust's count before the snapshot has anything moving", () => {
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "syncing", files: 12 }))).toMatchObject({
+      tone: "active",
+      text: "Syncing 12 files",
+    });
+    expect(getTraySyncLine(EMPTY_SNAPSHOT, reportOf({ kind: "syncing", files: 0 }))).toMatchObject({
+      tone: "active",
+      text: "Preparing…",
+      preparing: true,
+    });
+  });
+
+  it("lets a paused folder win over a finished snapshot", () => {
+    const done = snap({
+      totalFiles: 3,
+      actualTotal: 3,
+      syncedCount: 3,
+      overallPercent: 100,
+      effectiveCompleted: true,
+      widgetVisible: true,
+    });
+    expect(getTraySyncLine(done, reportOf({ kind: "paused" })).text).toBe("Paused");
+  });
+});
+
+describe("getTrayTooltip with Rust's sync state", () => {
+  it.each([
+    [{ kind: "upToDate" }, "Hippius Drive: up to date"],
+    [{ kind: "paused" }, "Hippius Drive: paused"],
+    [{ kind: "offline" }, "Hippius Drive: offline"],
+    [{ kind: "needsSignIn" }, "Hippius Drive: sign in to sync"],
+    [{ kind: "storageFull" }, "Hippius Drive: storage full"],
+    [{ kind: "failed", files: 3 }, "Hippius Drive: 3 files can't sync"],
+    [{ kind: "failed", files: 1 }, "Hippius Drive: 1 file can't sync"],
+    [{ kind: "failed", files: 0 }, "Hippius Drive: can't sync"],
+    [{ kind: "noFolders" }, "Hippius Drive: no folders syncing"],
+  ] as Array<[SyncState, string]>)("says %o as %s", (state, text) => {
+    expect(getTrayTooltip(EMPTY_SNAPSHOT, reportOf(state))).toBe(text);
+  });
+
+  it("counts from the snapshot while it moves, and from Rust before it does", () => {
+    expect(getTrayTooltip(UPLOADING, reportOf({ kind: "syncing", files: 2 }))).toBe(
+      "Hippius Drive: syncing 2 files",
+    );
+    expect(getTrayTooltip(EMPTY_SNAPSHOT, reportOf({ kind: "syncing", files: 12 }))).toBe(
+      "Hippius Drive: syncing 12 files",
+    );
+    expect(getTrayTooltip(EMPTY_SNAPSHOT, reportOf({ kind: "syncing", files: 0 }))).toBe(
+      "Hippius Drive: preparing to sync",
+    );
   });
 });

@@ -15,7 +15,7 @@ import type { SettingsSection } from "@/app/components/sidebar/settingsNavGating
 export interface SettingsSearchContext {
   /** The sections the sidebar lists (the feature gates and capture support). */
   sections: ReadonlySet<SettingsSection>;
-  /** Finder's "Share with Hippius" exists only on macOS. */
+  /** macOS only: Finder's "Share with Hippius", the screen recording permission. */
   mac: boolean;
   /** The server keeps a Trash (`drive_trash`), so Skip Trash is offered. */
   trash: boolean;
@@ -75,6 +75,14 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     title: "Links expire after",
     description: "For links made with Copy link or after a capture.",
     keywords: ["share", "expiry", "expiration", "days", "never", "copy link"],
+  },
+  {
+    id: "open-at-login",
+    section: "general",
+    group: "This computer",
+    title: "Open at login",
+    description: "Starts in the tray, so your files keep syncing after a restart.",
+    keywords: ["startup", "start up", "boot", "launch", "login", "log in", "sign in", "background", "tray", "restart"],
   },
   {
     id: "finder",
@@ -317,6 +325,15 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     description: "What your computer plays.",
     keywords: ["sound", "speakers", "microphone"],
   },
+  {
+    id: "capture-permission",
+    section: "capture",
+    group: "Permission",
+    title: "Screen recording permission",
+    description: "macOS asks again about once a month.",
+    keywords: ["privacy", "allow", "prompt", "system settings", "private window picker", "bypass"],
+    when: "mac",
+  },
 
   // Security
   {
@@ -355,6 +372,14 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     // Not "sign out" or "log out": the action here is Unlink for other
     // devices, and this computer signs out from the account menu.
     keywords: ["unlink", "phone", "computer", "mobile", "remove device"],
+  },
+  {
+    id: "mobile-app",
+    section: "devices",
+    group: "Apps",
+    title: "Mobile app",
+    description: "Your files on iPhone and Android.",
+    keywords: ["phone", "ios", "android", "app store", "google play", "download", "install"],
   },
 
   // Updates

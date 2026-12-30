@@ -10,6 +10,7 @@ import {
   type ConnectivityStatusType,
 } from "@/app/lib/store/syncAtoms";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
+import useIsOnline from "@/lib/hooks/useIsOnline";
 
 interface SyncConnectivityAlertProps {
   className?: string;
@@ -49,6 +50,24 @@ const STATUS_CONFIG: Record<
 };
 
 /**
+ * Whether the engine's state is worth a banner of its own here.
+ *
+ * Not when the engine says offline and so does the computer: the page's
+ * `OfflineBanner` (mounted above every page) already says it, and two
+ * banners for one dropped connection, worded differently, read as two
+ * problems. An engine offline while the computer reports a connection
+ * still shows, since nothing else would say it.
+ */
+export function showsSyncConnectivityAlert(
+  status: ConnectivityStatusType,
+  isSyncConfigured: boolean,
+  computerOnline: boolean,
+): boolean {
+  if (status === "connected" || !isSyncConfigured) return false;
+  return !(status === "network_offline" && !computerOnline);
+}
+
+/**
  * Alert banner shown when the sync engine detects connectivity issues.
  * Auto-dismisses when connectivity is restored.
  *
@@ -60,8 +79,10 @@ export const SyncConnectivityAlert: React.FC<SyncConnectivityAlertProps> = ({
 }) => {
   const health = useAtomValue(syncEngineHealthAtom);
   const isSyncConfigured = useAtomValue(hasConfiguredDrivesAtom);
+  const computerOnline = useIsOnline();
 
-  if (health.status === "connected" || !isSyncConfigured) return null;
+  if (health.status === "connected") return null;
+  if (!showsSyncConnectivityAlert(health.status, isSyncConfigured, computerOnline)) return null;
 
   const { tone, icon, title, description } = STATUS_CONFIG[health.status];
   return (

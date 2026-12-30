@@ -73,12 +73,12 @@ afterEach(() => {
 });
 
 describe("the account menu, as the Drive web app has it", () => {
-  // Who, Theme, Settings, the other place your Drive opens, then Log Out.
+  // Who, Theme, Settings, the other place your Drive opens, then Sign out.
   // Check for updates and the beta lane are app settings: Settings, Updates.
   it("lists its rows in the Drive web app's order, with no app update items", async () => {
     const menu = openMenu();
-    await waitFor(() => expect(labels(menu)).toContain("Log Out"));
-    expect(labels(menu)).toEqual(["Settings", OPEN_DRIVE_WEB_LABEL, "Log Out"]);
+    await waitFor(() => expect(labels(menu)).toContain("Sign out"));
+    expect(labels(menu)).toEqual(["Settings", OPEN_DRIVE_WEB_LABEL, "Sign out"]);
     expect(menu).not.toHaveTextContent("Check for updates");
     expect(menu).not.toHaveTextContent(/Explore beta|Leave beta/);
     expect(within(menu).getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();

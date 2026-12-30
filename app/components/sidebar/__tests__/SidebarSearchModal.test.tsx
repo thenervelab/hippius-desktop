@@ -42,9 +42,15 @@ describe("the search palette", () => {
     expect(screen.getByText("My Drive")).toBeInTheDocument();
   });
 
+  it("heads the latest files Recent uploads", () => {
+    renderPalette();
+    expect(screen.getByText("Recent uploads")).toBeInTheDocument();
+    expect(screen.getByRole("listbox", { name: "Recent uploads" })).toBeInTheDocument();
+  });
+
   it("makes the highlighted row the field's active option", () => {
     renderPalette();
-    const field = screen.getByRole("combobox", { name: "Search Files" });
+    const field = screen.getByRole("combobox", { name: "Search files" });
     const options = screen.getAllByRole("option");
     expect(field).toHaveAttribute("aria-activedescendant", options[0].id);
     expect(options[0]).toHaveAttribute("aria-selected", "true");
@@ -55,7 +61,7 @@ describe("the search palette", () => {
 
   it("keeps Tab inside, between the field and Clear", () => {
     renderPalette();
-    const field = screen.getByRole("combobox", { name: "Search Files" });
+    const field = screen.getByRole("combobox", { name: "Search files" });
     fireEvent.change(field, { target: { value: "rep" } });
     const clear = screen.getByRole("button", { name: "Clear search" });
     clear.focus();
@@ -76,7 +82,7 @@ describe("the search palette", () => {
     opener.remove();
   });
 
-  it("gives focus to the Search Files field when it was opened by a shortcut", () => {
+  it("gives focus to the Search files field when it was opened by a shortcut", () => {
     (document.activeElement as HTMLElement | null)?.blur();
     expect(document.activeElement).toBe(document.body);
     const trigger = document.createElement("button");

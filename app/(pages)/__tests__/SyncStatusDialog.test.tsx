@@ -801,7 +801,7 @@ describe("SyncStatusDialog", () => {
       makeFileProgress("a.txt", { status: "completed", progressPercent: 100, bytesTransferred: 1000, totalBytes: 1000 }),
       makeFileProgress("vanished.tmp", {
         status: "error",
-        error: "File disappeared before upload. Retrying soon.",
+        error: "The file was moved or deleted before it uploaded.",
         totalBytes: 500,
       }),
     ];

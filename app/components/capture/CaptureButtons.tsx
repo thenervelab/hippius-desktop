@@ -44,14 +44,15 @@ export function screenshotTooltip(keys: string[], mac: boolean): string {
 }
 
 /**
- * The toolbar's two capture buttons. Each opens its own menu, the way a
+ * The two capture buttons of the Captures page (its header, and its empty
+ * state). Each opens its own menu, the way a
  * split control in macOS or Loom does: the three modes for its kind, then
  * the capture bar and the capture drive.
  *
  * Labels show only where the content column is wide enough (a container
  * query on the app's scroll area, which is an `@container`); below that the
  * buttons are an icon and the chevron, with their names on `aria-label` and
- * `title`, so a 900px window with the sidebar open keeps its toolbar on one
+ * `title`, so a 900px window with the sidebar open keeps its header on one
  * line.
  *
  * The disabled Record uses `aria-disabled`, not `disabled`: a disabled button
@@ -68,9 +69,9 @@ const captureButton = cva(
   {
     variants: {
       size: {
-        // The folder list's header, beside File / Folder / Sync a Folder.
+        // A 26px header row. No page uses it today.
         compact: "h-[26px] gap-1.5 rounded-[6px] text-[12px] font-medium tracking-normal",
-        // The drive toolbar and the empty Captures page: the white pill.
+        // The Captures page's header and empty state: the white pill.
         regular: SECONDARY_PILL_CLASSES,
       },
       labels: {
@@ -121,7 +122,7 @@ export function RecordGlyph({ className }: { className?: string }) {
 }
 
 export interface CaptureButtonsProps {
-  /** `compact` for the folder list's 26px header, `regular` elsewhere. */
+  /** `compact` for a 26px header row, `regular` (the Captures page) otherwise. */
   size?: "compact" | "regular";
   /** `auto` shows labels where there is room; `never` keeps icons only. */
   labels?: "auto" | "never";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
-import { FolderOpen, Keyboard, Link2, Video } from "lucide-react";
+import { FolderOpen, Keyboard, Link2, ShieldCheck, Video } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { SCREEN_CAPTURE_ENABLED } from "@/app/lib/featureFlags";
@@ -31,13 +31,14 @@ import { errorMessage } from "@/app/lib/utils/errorUtils";
 
 /**
  * Settings › Screenshots & Recording: every capture setting in one tab, in
- * four labelled groups so a reader finds a setting by what it is about:
+ * labelled groups so a reader finds a setting by what it is about:
  *
  * - Shortcuts: Record first (where this computer records), then Screenshot.
  * - Saving: where captures are kept, a copy on the Desktop, and what the
  *   screenshot editor's Save does.
  * - Sharing: the link made after a capture and what it shows.
  * - Recording: the countdown and the computer's sound (where it records).
+ * - Permission (macOS): why macOS asks about screen recording again.
  *
  * Rust validates, registers and stores all of it; each row only shows and
  * sends. Hidden where capture is not available. Where this computer could
@@ -138,9 +139,25 @@ export default function CaptureSettings() {
           />
         </SettingGroup>
       )}
+
+      {/* macOS 15 asks again from time to time for apps that capture without
+          its window picker; without this line it reads as a lost permission. */}
+      {isMacPlatform() && (
+        <SettingGroup label="Permission" icon={<ShieldCheck />}>
+          <SettingRow
+            settingId="capture-permission"
+            title="Screen recording permission"
+            description={MACOS_PERMISSION_LINE}
+          />
+        </SettingGroup>
+      )}
     </>
   );
 }
+
+/** Why macOS asks about screen recording again, and what to answer. */
+export const MACOS_PERMISSION_LINE =
+  "macOS 15 and later asks about once a month whether Hippius can keep recording your screen. Allow it to keep capturing.";
 
 /**
  * Opens the captures folder in the file manager (Rust reveals it): the drive

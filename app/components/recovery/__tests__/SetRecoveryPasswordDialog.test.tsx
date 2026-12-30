@@ -99,6 +99,10 @@ describe("SetRecoveryPasswordDialog — refused seal", () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     expect(onError).not.toHaveBeenCalled();
+    // Says where the files open now, never the old "Console" name.
+    expect(toast.success).toHaveBeenCalledWith(
+      "Unlock password set. Your files now open on the web and on other computers.",
+    );
   });
 });
 

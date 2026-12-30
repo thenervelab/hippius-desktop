@@ -32,6 +32,14 @@ describe("getDriveStatusBanner", () => {
     expect(banner?.dismissKey).toBeTruthy();
   });
 
+  // The status keeps saying "canceled" for the old plan after a new one is
+  // bought, and while a plan set to end still runs: someone who holds a paid
+  // plan must not be told it is cancelled.
+  it("says nothing about a cancelled plan while a paid plan holds the storage", () => {
+    expect(getDriveStatusBanner({ state: "canceled" }, "subscription")).toBeNull();
+    expect(getDriveStatusBanner({ state: "canceled" }, "free")?.title).toMatch(/cancelled/i);
+  });
+
   it("explains a failed renewal and offers to fix the payment, card or balance", () => {
     const banner = getDriveStatusBanner({ state: "past_due" });
     expect(banner?.tone).toBe("warning");

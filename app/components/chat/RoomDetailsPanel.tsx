@@ -209,7 +209,7 @@ export default function RoomDetailsPanel({ client, room, summary }: RoomDetailsP
             {summary.muted ? <BellOff className="size-4 text-drive-text-muted" aria-hidden /> : <Bell className="size-4 text-drive-text-muted" aria-hidden />}
             <span className="flex-1">
               Notifications
-              <span className="block text-xs text-drive-text-muted">{summary.muted ? "Muted — no badges or alerts" : "On"}</span>
+              <span className="block text-xs text-drive-text-muted">{summary.muted ? "Muted. No badges or alerts." : "On"}</span>
             </span>
             <ToggleSwitch checked={!summary.muted} onChange={(on) => void toggleMute(!on)} disabled={busy === "mute"} ariaLabel="Notifications" />
           </div>

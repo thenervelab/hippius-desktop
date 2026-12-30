@@ -84,8 +84,13 @@ pub async fn list_account_devices(state: tauri::State<'_, AppState>, account_id:
     })
 }
 
+/// What unlinking this computer from itself answers. Settings never offers
+/// it (this computer's row has Rename instead), so only a stray call sees it.
+const THIS_COMPUTER_REFUSAL: &str = "This is the computer you're using. Unlink it from another device or on the web.";
+
 /// Unlink one of the account's devices. This computer's own device is
-/// refused: signing out is how it leaves.
+/// refused: it is unlinked from another device. Signing out does not remove
+/// it, so the refusal must not say it does.
 #[tauri::command]
 pub async fn unlink_account_device(state: tauri::State<'_, AppState>, account_id: String, device_id: String) -> Result<()> {
     let account_id = state.require_session_account(&account_id)?;
@@ -94,7 +99,7 @@ pub async fn unlink_account_device(state: tauri::State<'_, AppState>, account_id
     }
     let saved = store::load(state.pool()?, &account_id).await.unwrap_or_default();
     if saved.device_id.as_deref() == Some(device_id.as_str()) {
-        return Err(AppError::Validation("This is the computer you're using. Sign out to remove it.".into()));
+        return Err(AppError::Validation(THIS_COMPUTER_REFUSAL.into()));
     }
     let api = devices_api(&state, &account_id).await?;
     api.unlink(&device_id).await.map_err(|r| {
@@ -119,6 +124,14 @@ mod tests {
             created_at: created,
             last_active_at: active,
         }
+    }
+
+    /// Signing out leaves this computer on the account's list (the next
+    /// sign-in reconnects it), so the refusal must not send people there.
+    #[test]
+    fn the_this_computer_refusal_does_not_promise_sign_out_removes_it() {
+        assert!(!THIS_COMPUTER_REFUSAL.to_lowercase().contains("sign out"));
+        assert!(THIS_COMPUTER_REFUSAL.contains("another device"));
     }
 
     #[test]
