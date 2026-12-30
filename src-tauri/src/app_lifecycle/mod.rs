@@ -12,11 +12,15 @@
 //!   closing the window still quits.
 //! - [`close_notice`]: the one-time system notification the first time the
 //!   window is hidden, saying the app is still running and how to quit.
+//! - [`open_at_login`]: the app starts with the computer (on by default),
+//!   and [`launch`]: such a start keeps the window hidden in the tray.
 //!
 //! The close handler itself is `main.rs`'s `on_window_event`; pinned by
 //! `tests/window_close_wiring.rs`.
 
 pub mod close_notice;
+pub mod launch;
+pub mod open_at_login;
 pub mod tray_host;
 
 /// State for the window lifecycle, managed beside `AppState` (it is read in
@@ -25,4 +29,15 @@ pub mod tray_host;
 pub struct Lifecycle {
     pub tray: tray_host::TrayHost,
     pub close_notice: close_notice::CloseNoticeLatch,
+    /// This process started hidden (a launch at login, [`launch`]).
+    pub launched_hidden: bool,
+}
+
+impl Lifecycle {
+    pub fn new(launched_hidden: bool) -> Self {
+        Self {
+            launched_hidden,
+            ..Self::default()
+        }
+    }
 }

@@ -31,6 +31,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 - **Search Settings.** Type in the field at the top of the Settings sidebar, or press Cmd K (Ctrl K on Windows and Linux), to find any setting by its name or a word you would use for it, like "dark" or "password". Pick a result to go straight to it.
 - **A new account starts with a Hippius Drive folder.** Setup offers a Hippius Drive folder in your home folder, filled in, with Change to put it somewhere else and Not now to skip it. Once your unlock password is set it becomes your first synced drive, so Upload, the tray and dropping files on the window have somewhere to go from the start. Accounts that already have a drive see nothing new.
 - **Help shows whether Hippius is up.** A System status card beside Docs and Community says if all systems are normal, slow or down, and opens the status page. Your tickets can be filtered to open or solved ones and sorted by status or by when they were last updated.
+- **Hippius opens when you log in.** It starts quietly in the tray (the menu bar on a Mac), so your files keep syncing after a restart without a window popping up. It is on by default and can be turned off in Settings, General, under This computer. If you used Hippius before, it tells you once that this was turned on.
 
 ### Changed
 
