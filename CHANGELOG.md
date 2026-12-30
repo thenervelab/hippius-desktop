@@ -21,6 +21,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Added
 
+- **Your recovery seed, once, when you set up.** If you sign in with Google, Apple or GitHub, right after you choose your unlock password the app shows your 12-word recovery seed, with Copy and Encrypted file. Tick "I saved my recovery seed safely" and Continue, or choose Not now and back it up later from Settings, Security.
 - **Settings, Security says whether your recovery seed is saved.** If you sign in with Google, Apple or GitHub, the Recovery seed row now reads "Saved on" and the date, or "Not saved yet" with Back up now. Finishing the backup with "I have written it down" counts as saved. For now this is kept on this computer only.
 - **Keep both or Replace when an upload's name is already used.** Uploading a file or folder whose name is already in that place no longer fails: choose Keep both to add it as "report (1).pdf", Replace to put the new file in place of the old one, or Skip, with "Do this for all" when several names clash.
 - **One "+ New".** The big blue button in the top bar is gone; the sidebar's "+ New" is now the main action, in blue, and the rail's New tile matches. Press Cmd N (Ctrl N on Windows and Linux) to open its menu from any Drive page.
