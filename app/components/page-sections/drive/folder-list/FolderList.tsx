@@ -23,7 +23,10 @@ import PointerMenu from "@/app/components/ui/context-menu/PointerMenu";
 import FolderRowSkeleton from "@/components/page-sections/settings/multi-folder-sync/FolderRowSkeleton";
 import HostedRootNote from "@/components/page-sections/settings/multi-folder-sync/HostedRootNote";
 import { formatBytes } from "@/lib/utils/formatBytes";
-import { formatDate } from "@/app/lib/utils/formatters/formatDate";
+import { formatDate, formatDay } from "@/app/lib/utils/formatters/formatDate";
+import { folderSyncState, syncedAgo } from "@/app/lib/sync/syncState";
+import { useSyncStateReport } from "@/app/lib/sync/syncStateStore";
+import { useMinuteClock } from "@/app/lib/hooks/useMinuteClock";
 
 import { DriveStarMark } from "../StarMark";
 import DriveListCard from "./DriveListCard";
@@ -117,6 +120,9 @@ const FolderList: React.FC<FolderListProps> = ({
   markOwned = false,
   bare = false,
 }) => {
+  const syncReport = useSyncStateReport();
+  // "Synced 2 min ago" moves on by itself.
+  const now = useMinuteClock();
   // Right-click opens the SAME menu as the three dots. The sectioned list
   // it replaced offered both, and they were built from one resolver so
   // they could not drift — keeping that here rather than giving the two
@@ -156,13 +162,15 @@ const FolderList: React.FC<FolderListProps> = ({
     // somebody else's this account manages. A Viewer or Editor gets the role
     // chip and nothing to press.
     const canManageAccess = row.ownerSs58 ? role === "manager" : isDriveShared(sharing);
+    // Rust's sync state for a drive synced here: its pill and "Synced 2 min ago".
+    const folder = local ? folderSyncState(syncReport, local.id) : undefined;
     return {
       name: row.folderName,
       onThisComputer: !isCloudOnly(row.presence),
       marks: (
         <>
           <DriveStarMark label={driveLabel} />
-          <SyncStateMark row={row} />
+          <SyncStateMark row={row} folder={folder} />
           <PresenceMark row={row} />
           {markOwned && !row.ownerSs58 && <OwnerChip />}
           <SharedMark row={row} role={role} sharing={sharing} />
@@ -172,7 +180,13 @@ const FolderList: React.FC<FolderListProps> = ({
         <DriveRowFacts
           size={row.totalBytes ? { text: formatBytes(row.totalBytes) } : undefined}
           files={row.fileCount ? { text: fileCountLabel(row.fileCount) } : undefined}
-          date={row.lastModified > 0 ? { text: formatDate(new Date(row.lastModified)) } : undefined}
+          date={
+            folder?.lastSyncedAt
+              ? { text: syncedAgo(folder.lastSyncedAt, now, formatDay) }
+              : row.lastModified > 0
+                ? { text: formatDate(new Date(row.lastModified)) }
+                : undefined
+          }
         />
       ),
       detail: local?.localPath ? (

@@ -12,6 +12,7 @@ import InsufficientCreditsDialog from "@/components/page-sections/drive/Insuffic
 import FailedFilesListener from "./FailedFilesListener";
 import FinderShareListener from "./FinderShareListener";
 import FinderExtensionGuard from "@/components/FinderExtensionGuard";
+import OpenAtLoginNotice from "@/components/OpenAtLoginNotice";
 import InviteAutoSealListener from "./InviteAutoSealListener";
 import FailedFilesModal from "@/components/page-sections/drive/FailedFilesModal";
 import ShareFileModal from "@/components/page-sections/drive/ShareFileModal";
@@ -26,6 +27,7 @@ import UploadClashHost from "@/components/page-sections/drive/UploadClashHost";
 import AppContextMenu from "@/components/ui/context-menu/AppContextMenu";
 import AccountRecoveryDialog from "@/components/recovery/AccountRecoveryDialog";
 import RecoveryEventListener from "@/components/recovery/RecoveryEventListener";
+import FirstFolderHost from "./FirstFolderHost";
 import ChatHost from "@/components/chat/ChatHost";
 import GoldenHippoProvider from "@/components/golden-hippo/GoldenHippoProvider";
 import GoldenHippoUploadListener from "@/components/golden-hippo/GoldenHippoUploadListener";
@@ -51,6 +53,8 @@ export default function ProtectedLayout({
         {/* Here, not in the app shell, so the Finder notice waits until
             someone is signed in and past the tour. */}
         <FinderExtensionGuard />
+        {/* Once, after an update turned Open at login on for this computer. */}
+        <OpenAtLoginNotice />
         {/* Delivers emailed invitation keys; does nothing while SHARED_DRIVES_ENABLED is off. */}
         <InviteAutoSealListener />
         <InsufficientCreditsDialog />
@@ -77,6 +81,8 @@ export default function ProtectedLayout({
         <AppContextMenu />
         <RecoveryEventListener />
         <AccountRecoveryDialog />
+        {/* The Hippius Drive folder setup kept for a new account, made once it can sync. */}
+        <FirstFolderHost />
         {/* The December gift campaign (Golden Hippo): the sidebar card, the
             banner, the bell item and the gift dialog, which opens by itself
             once per sign-in while the round's gift waits. Renders only its

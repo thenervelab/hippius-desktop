@@ -12,6 +12,16 @@ export const DEVICES_LOAD_ERROR = "Couldn't load your devices.";
 export const DEVICES_UNAVAILABLE = "Devices aren't available on this account yet.";
 export const THIS_DEVICE_PILL = "This device";
 export const UNLINK_BUTTON = "Unlink";
+/** This computer's row: its name is changed in General, Device name. */
+export const RENAME_BUTTON = "Rename";
+export const RENAME_ARIA = "Rename this computer";
+
+export const MOBILE_APP_GROUP = "Apps";
+export const MOBILE_APP_TITLE = "Mobile app";
+export const MOBILE_APP_LINE = "Your files on iPhone and Android.";
+/** The store pages Drive web links from its own Devices page. */
+export const APP_STORE_URL = "https://apps.apple.com/app/id6794237382";
+export const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=com.hippius.mobile";
 
 const DAY_MS = 86_400_000;
 

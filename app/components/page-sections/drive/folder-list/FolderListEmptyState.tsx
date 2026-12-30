@@ -18,7 +18,8 @@ import { SYNC_FOLDER_LABEL } from "../uploadActions";
  *
  * Syncing a folder is the only offer here. Uploading needs somewhere to
  * upload TO, so on an account with no folders at all it would open a
- * picker with nothing in it.
+ * picker with nothing in it. On My Drive a folder dropped on the window
+ * opens the same Sync a folder dialog (`OsDropHost`), so it says so there.
  */
 const FolderListEmptyState: React.FC<{
   /** Settings lists only what is synced here, so it says that. */
@@ -26,14 +27,16 @@ const FolderListEmptyState: React.FC<{
   onSyncFolder: () => void | Promise<void>;
   /** No plan / over capacity: Sync button disabled, no dialog on click. */
   disabled?: boolean;
-}> = ({ title = "No folders yet", onSyncFolder, disabled = false }) => (
+  /** The page takes a folder dropped on the window as Sync a folder. */
+  takesDrops?: boolean;
+}> = ({ title = "No folders yet", onSyncFolder, disabled = false, takesDrops = false }) => (
   <PanelState
     icon={<FolderSync />}
     title={title}
     description={
       disabled
         ? "Your storage is full. Upgrade your plan to sync a folder."
-        : "Choose a folder on this computer. Its files are encrypted here, then kept up to date on every device you sign in to."
+        : `Choose a folder on this computer${takesDrops ? ", or drop one here" : ""}. Its files are encrypted here, then kept up to date on every device you sign in to.`
     }
   >
     <Button variant="primary" size="compact" onClick={onSyncFolder} disabled={disabled}>

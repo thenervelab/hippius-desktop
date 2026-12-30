@@ -5,6 +5,7 @@ import { EMPTY_SNAPSHOT, type SyncSnapshot } from "@/app/lib/types/syncSnapshot"
 import type { UploadFeedItem } from "@/app/lib/upload-feed/mergeUploadFeed";
 import type { TrayCaptureView } from "../trayCaptureView";
 import { TRAY_TAB_STORAGE_KEY } from "@/app/lib/tray/trayTab";
+import type { SyncStateReport } from "@/app/lib/sync/syncState";
 
 // The popover's middle: the Captures | All files tabs, the one-line sync
 // status beside them, and the list each tab shows. The data hook and the
@@ -16,6 +17,7 @@ const data = vi.hoisted(() => ({
   feed: [] as UploadFeedItem[],
   captures: [] as UploadFeedItem[],
   snapshot: null as SyncSnapshot | null,
+  syncState: null as SyncStateReport | null,
   loading: false,
 }));
 
@@ -39,6 +41,7 @@ vi.mock("@/app/lib/tray/useTrayPanelData", () => ({
     feed: data.feed,
     captures: data.captures,
     snapshot: data.snapshot ?? EMPTY_SNAPSHOT,
+    syncState: data.syncState,
     unreadCount: 0,
     chatUnread: 0,
     loading: data.loading,
@@ -110,6 +113,7 @@ beforeEach(() => {
   data.feed = [SHOT, REPORT];
   data.captures = [SHOT];
   data.snapshot = null;
+  data.syncState = null;
   data.loading = false;
   capture.view = READY;
   window.localStorage.clear();
@@ -203,10 +207,10 @@ describe("the Captures | All files tabs", () => {
 describe("the sync line", () => {
   const line = () => screen.getByTestId("tray-sync-line");
 
-  it("reads All synced with a green check when nothing is waiting", () => {
+  it("reads Up to date with a green check when nothing is waiting", () => {
     render(<TrayPanelPage />);
     expect(line()).toHaveAttribute("data-tone", "synced");
-    expect(line()).toHaveTextContent("All synced");
+    expect(line()).toHaveTextContent("Up to date");
     expect(screen.queryByText("100% COMPLETE")).not.toBeInTheDocument();
   });
 
@@ -241,5 +245,20 @@ describe("the sync line", () => {
     expect(line()).toHaveAttribute("data-tone", "failed");
     expect(line()).toHaveTextContent("2 failed");
     expect(line().className).toContain("text-drive-danger");
+  });
+
+  it("says paused, not up to date, when Rust says a folder is paused", () => {
+    data.syncState = { state: { kind: "paused" }, lastSyncedAt: null, folders: [] };
+    render(<TrayPanelPage />);
+    expect(line()).toHaveAttribute("data-tone", "attention");
+    expect(line()).toHaveTextContent("Paused");
+    expect(line()).toHaveAttribute("title", "Syncing is paused");
+  });
+
+  it("says what needs the user in the error tone", () => {
+    data.syncState = { state: { kind: "failed", files: 3 }, lastSyncedAt: null, folders: [] };
+    render(<TrayPanelPage />);
+    expect(line()).toHaveAttribute("data-tone", "failed");
+    expect(line()).toHaveTextContent("3 can't sync");
   });
 });

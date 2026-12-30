@@ -101,9 +101,9 @@ const Sidebar: React.FC = () => {
   // The Dock badge's number, on the Chat item too.
   const chatUnread = useAtomValue(chatUnreadCountAtom);
   const trashEnabled = useAtomValue(driveTrashEnabledAtom);
-  // The capture flag AND Rust's answer for this computer: production builds
-  // carry capture everywhere but turn it on for macOS only. Hidden until
-  // Rust answers, like the Settings sidebar's entry.
+  // The capture flag AND Rust's answer for this computer (`capture::rollout`
+  // picks the platforms per lane). Hidden until Rust answers, like the
+  // Settings sidebar's entry.
   const captureEnabled = useCaptureAvailability() === "available";
 
   const visibleSections = useMemo(

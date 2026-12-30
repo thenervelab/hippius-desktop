@@ -37,6 +37,9 @@ vi.mock("@/app/lib/hooks/useUnclearDrives", () => ({ useUnclearDrives: () => unc
 const uploads = vi.hoisted(() => vi.fn());
 vi.mock("@/app/lib/drive/uploadDialogRequest", () => ({ requestUploadDialog: uploads, requestUploadPicker: vi.fn() }));
 vi.mock("@/app/lib/drive/useOsDropTarget", () => ({ useOsDropTarget: vi.fn() }));
+// Whether the account has any drive to upload to (its own tests in lib/drive).
+const targets = vi.hoisted(() => ({ state: "unknown" as "some" | "none" | "unknown" }));
+vi.mock("@/app/lib/drive/uploadTargets", () => ({ useUploadTargetState: () => targets.state }));
 vi.mock("@/components/ui/SyncConnectivityAlert", () => ({ SyncConnectivityAlert: () => null }));
 vi.mock("@/components/page-sections/settings/AddLocalFolderDialog", () => ({
   AddLocalFolderDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog" aria-label="Sync a folder" /> : null),
@@ -80,6 +83,7 @@ beforeEach(() => {
   recent.refetch.mockReset();
   uploads.mockReset();
   room.full = false;
+  targets.state = "unknown";
 });
 
 describe("OverviewFiles", () => {
@@ -141,6 +145,26 @@ describe("OverviewFiles", () => {
     expect(screen.queryByRole("button", { name: "Sync a folder" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Upload files" }));
     expect(uploads).toHaveBeenCalled();
+  });
+
+  // With no drive anywhere there is nowhere to upload to: the way in is a
+  // synced folder, by its button or by dropping one on the window.
+  it("leads a new account with no drive with Sync a folder, not Upload", () => {
+    recent.files = [];
+    targets.state = "none";
+    show({ drives: [] });
+    expect(screen.queryByRole("button", { name: "Upload files" })).toBeNull();
+    expect(screen.getByText("Or drop a folder here")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sync a folder" }));
+    return vi.waitFor(() => expect(screen.getByRole("dialog", { name: "Sync a folder" })).toBeInTheDocument());
+  });
+
+  it("offers Upload again once there is a drive to upload to", () => {
+    recent.files = [];
+    targets.state = "some";
+    show({ drives: [] });
+    expect(screen.getByRole("button", { name: "Upload files" })).toBeInTheDocument();
+    expect(screen.queryByText("Or drop a folder here")).toBeNull();
   });
 
   it("can upload from the list's own menu with no folder synced here", () => {

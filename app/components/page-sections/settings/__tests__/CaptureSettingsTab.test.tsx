@@ -148,13 +148,14 @@ describe("the Screenshots & Recording tab", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  // Four labelled groups, so a setting is found by what it is about rather
-  // than by scanning a grid of equal cards.
-  it("puts every setting in its group: Shortcuts, Saving, Sharing, Recording", async () => {
+  // Labelled groups, so a setting is found by what it is about rather than
+  // by scanning a grid of equal cards. Permission is the Mac's own (this file
+  // runs as a Mac).
+  it("puts every setting in its group: Shortcuts, Saving, Sharing, Recording, Permission", async () => {
     setup();
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
     const groups = groupNames();
-    expect(groups).toEqual(["Shortcuts", "Saving", "Sharing", "Recording"]);
+    expect(groups).toEqual(["Shortcuts", "Saving", "Sharing", "Recording", "Permission"]);
     const group = (name: string) => screen.getByRole("region", { name });
     expect(within(group("Shortcuts")).getByRole("group", { name: "Recording shortcut" })).toBeInTheDocument();
     expect(within(group("Shortcuts")).getByRole("group", { name: "Screenshot shortcut" })).toBeInTheDocument();
@@ -202,7 +203,7 @@ describe("the Screenshots & Recording tab", () => {
   it("has no Recording group where this computer cannot record", async () => {
     setup({ recording: false });
     await screen.findByRole("switch", { name: "Copy a share link after capture" });
-    expect(groupNames()).toEqual(["Shortcuts", "Saving", "Sharing"]);
+    expect(groupNames()).toEqual(["Shortcuts", "Saving", "Sharing", "Permission"]);
   });
 
   it("offers no recording shortcut where this computer cannot record", async () => {

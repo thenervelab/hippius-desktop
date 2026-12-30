@@ -1,6 +1,14 @@
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
+
+import type { SyncStateReport } from "@/app/lib/sync/syncState";
+
+// Rust's sync state, as the shared store hands it to the rows.
+const syncState = vi.hoisted(() => ({ report: null as SyncStateReport | null }));
+vi.mock("@/app/lib/sync/syncStateStore", () => ({
+  useSyncStateReport: () => syncState.report,
+}));
 
 import FolderList from "../FolderList";
 import type { FolderRow } from "../folderRows";
@@ -235,6 +243,56 @@ describe("where a drive is", () => {
     expect(screen.getByText("On iPhone")).toBeInTheDocument();
     expect(screen.getByText("Not synced here")).toBeInTheDocument();
     expect(screen.queryByText("Syncing")).not.toBeInTheDocument();
+  });
+});
+
+describe("the sync state pill and date", () => {
+  const now = Date.UTC(2026, 11, 29, 12, 0, 0);
+  const reportFor = (state: SyncStateReport["state"], lastSyncedAt: number | null = null): SyncStateReport => ({
+    state,
+    lastSyncedAt,
+    folders: [{ label: "drive", folderName: "Drive", state, lastSyncedAt }],
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now, toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    syncState.report = null;
+  });
+
+  it.each([
+    [{ kind: "upToDate" }, "Up to date"],
+    [{ kind: "syncing", files: 12 }, "Syncing 12 files"],
+    [{ kind: "paused" }, "Paused"],
+    [{ kind: "offline" }, "Offline"],
+    [{ kind: "storageFull" }, "Storage full"],
+    [{ kind: "failed", files: 3 }, "3 can't sync"],
+  ] as Array<[SyncStateReport["state"], string]>)("says %o as %s", (state, text) => {
+    syncState.report = reportFor(state);
+    render(<FolderList rows={[localRow()]} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it("never claims an active drive is syncing before Rust has said so", () => {
+    render(<FolderList rows={[localRow({ status: "syncing" })]} />);
+    expect(screen.queryByText("Syncing")).not.toBeInTheDocument();
+    expect(screen.queryByText("Up to date")).not.toBeInTheDocument();
+  });
+
+  it("dates the row by its last sync", () => {
+    syncState.report = reportFor({ kind: "upToDate" }, now - 2 * 60_000);
+    render(<FolderList rows={[localRow()]} />);
+    expect(screen.getByText("Synced 2 min ago")).toBeInTheDocument();
+  });
+
+  it("gives the pill's words a darker shade of its tint", () => {
+    syncState.report = reportFor({ kind: "upToDate" });
+    render(<FolderList rows={[localRow()]} />);
+    const pill = screen.getByText("Up to date").closest("span.inline-flex");
+    expect(pill?.className).toContain("text-[#036b3c]");
+    expect(pill?.className).toContain("bg-[#d7ebe2]");
   });
 });
 

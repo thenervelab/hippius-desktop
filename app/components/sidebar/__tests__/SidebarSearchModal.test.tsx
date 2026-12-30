@@ -42,6 +42,12 @@ describe("the search palette", () => {
     expect(screen.getByText("My Drive")).toBeInTheDocument();
   });
 
+  it("heads the latest files Recent uploads", () => {
+    renderPalette();
+    expect(screen.getByText("Recent uploads")).toBeInTheDocument();
+    expect(screen.getByRole("listbox", { name: "Recent uploads" })).toBeInTheDocument();
+  });
+
   it("makes the highlighted row the field's active option", () => {
     renderPalette();
     const field = screen.getByRole("combobox", { name: "Search files" });

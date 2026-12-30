@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import * as Menubar from "@radix-ui/react-menubar";
 import NotificationMenuHeader from "./NotificationMenuHeader";
 import NotificationMenuList from "./NotificationMenuList";
 import { useNotifications } from "@/lib/hooks/useNotifications";
@@ -135,7 +136,9 @@ const NotificationMenuContent: React.FC<Props> = ({
         ) : null}
         {giftShown ? (
           <div className="px-[4px] pt-[4px]">
-            <GoldenHippoBellItem onSelect={onClose} />
+            <Menubar.Item asChild>
+              <GoldenHippoBellItem onSelect={onClose} />
+            </Menubar.Item>
           </div>
         ) : null}
         {enabledTypes.length === 0 && !loadFailed ? (
