@@ -942,7 +942,7 @@ mod tests {
                 "lastKind": "screenshot", "lastMode": "area",
                 "copyLink": true, "openLink": true, "chatPreview": true, "linkInsights": true,
                 "recordCountdownSecs": 3, "desktopCopy": false, "desktopCopyRecordings": false,
-                "linkExpiry": null, "defaultLinkExpiry": "30d"
+                "linkExpiry": null, "defaultLinkExpiry": "never"
             })
         );
         let partial: CaptureOptions = serde_json::from_value(serde_json::json!({ "timerSecs": 5 })).unwrap();
