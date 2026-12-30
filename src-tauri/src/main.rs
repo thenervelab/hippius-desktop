@@ -37,6 +37,7 @@ pub mod process_memory;
 pub mod recovery;
 pub mod recovery_binding;
 mod recovery_proof;
+pub mod recovery_seed_backup;
 pub mod release_channel;
 pub mod runtime_watchdog;
 pub mod shared_drives;
@@ -690,6 +691,8 @@ fn main() {
             reset_unlock_password,
             resume_recovery_password_rotation,
             has_pending_rotation,
+            crate::recovery_seed_backup::get_recovery_seed_backup,
+            crate::recovery_seed_backup::mark_recovery_seed_saved,
             list_recoverable_accounts,
             recover_account_files,
             cancel_account_recovery,

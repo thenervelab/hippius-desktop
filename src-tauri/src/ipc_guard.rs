@@ -56,6 +56,10 @@ pub const MAIN_WINDOW_ONLY: &[&str] = &[
     "reset_unlock_password",
     "resume_recovery_password_rotation",
     "save_hcfs_config",
+    // Only the date the seed was saved, but a small window marking it saved
+    // would hide the reminder to back it up.
+    "get_recovery_seed_backup",
+    "mark_recovery_seed_saved",
     // Accounts on this device.
     "logout_full",
     "sp_clear_all_data",
