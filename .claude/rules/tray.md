@@ -63,6 +63,8 @@ The Linux branch is gated on `isLinuxPlatform`, detected **synchronously** from 
 
 The old unattached full in-memory `Menu`/submenu machinery has been removed; `useTraySync.ts` attaches only the small `buildTrayContextMenu` right-click menu and drives the icon from the pure `tray/trayIconState.ts`.
 
+**Icon**: the same sync state in colour, from the pure `trayIconFor(report, snapshot)`: a blue dot while syncing (`SyncingTrayIcon.png`), amber when paused or offline (`PausedTrayIcon.png`), red when something needs the user, i.e. sign in, storage full or files that cannot sync (`AttentionTrayIcon.png`), and the plain `TrayIcon.png` when up to date or with no folders. Before Rust's first report the snapshot's line decides (moving files syncing, failures red). There is no "completed" artwork: it marked a cycle with failures as healthy. `setTrayIcon` is fed by both the snapshot watcher and `sync_state_changed`, paints one request at a time and the newest last, and writes nothing for an unchanged kind. The coloured dots are a stopgap until designed monochrome marks replace them; the PNGs are the hippo with a dot drawn on, at the old artwork's size. Rust's recording mark (Windows) still wins during a capture, and `capture_tray_icon_released` repaints the last kind. Pinned by `trayIconState.test.ts` and `useTraySync.test.tsx`.
+
 ## Tray panel UI (`app/tray-panel/page.tsx`)
 
 A top-level route so it skips the `(pages)` sidebar layout. Self-contained: talks to the backend only via `invoke`, fetches its feed through `app/lib/tray/useTrayPanelData.ts`, and reuses shared app components (`NoEntriesFound` empty state, `Button`, `HippiusBrandMark`, `boring-avatars`).
@@ -87,4 +89,4 @@ Above the search pill, **`TrayTiles`** shows three tiles, Record first (the capt
 
 ## Tray sync state cleanup
 
-The tray-icon watcher in `useTraySync.ts` keeps module-level latch state (`latchedComplete`, `latchedSnapshot`, `lastSyncSummarySignature`) so a completed sync's icon survives the backend resetting its snapshot to an empty cycle; the latch *transition* logic itself is the pure, unit-tested `app/lib/tray/trayIconState.ts::deriveTrayIconState` (the watcher just stores its result). These are explicitly cleared in the `useTrayInit` logout cleanup effect to prevent stale data from a previous account appearing after account switch.
+Signing out puts the plain icon and the app's name back and forgets the last snapshot (`useTrayInit`'s logout effect), so nothing from the account that left shows after a switch. No latch is kept: Rust's sync state already holds a finished cycle's outcome.
