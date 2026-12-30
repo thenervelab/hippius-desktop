@@ -1750,8 +1750,10 @@ fn validate_new_password_inputs(current: &str, new: &str) -> Result<()> {
 }
 
 /// Return `Err(Validation)` if `candidate` fails the signup strength bar.
-/// Extracted for unit testability.
-fn reject_if_weak(candidate: &str) -> Result<()> {
+/// Extracted for unit testability. Also the rule for a sync password chosen
+/// in "Set up sync" (`save_hcfs_config`, `setup_and_init_sync`): that one
+/// becomes the unlock password's twin, so it is held to the same bar.
+pub(crate) fn reject_if_weak(candidate: &str) -> Result<()> {
     let score = crate::console_access::score_passphrase(candidate);
     if !score.acceptable_for_submit {
         let reason = score.hints.first().cloned().unwrap_or_else(|| "too weak".into());

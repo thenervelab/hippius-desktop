@@ -133,7 +133,7 @@ impl LinkState {
 pub const PUBLIC_LINK_NOTE: &str = "Anyone with the link can view. Never expires.";
 
 /// The card's line under a public link: who can open it and for how long.
-/// Capture links expire after Settings' "Links expire after" choice (30 days
+/// Capture links expire after Settings' "Links expire after" choice (never
 /// unless changed), so the line reads the link's own `expires_at` (RFC 3339,
 /// `None` = never) rather than assuming either; More > Manage link changes it.
 #[must_use]
@@ -857,9 +857,8 @@ mod tests {
         assert_eq!(c.refreshed().link_text.as_deref(), Some("Public link copied"));
     }
 
-    /// F-31: the card says how long the capture's link lasts, from the
-    /// link's own expiry: 30 days by default, "Never" only when it was
-    /// chosen, and whatever else was chosen.
+    /// The card says how long the capture's link lasts, from the link's own
+    /// expiry: "Never expires" by default, and whatever else was chosen.
     #[test]
     fn a_public_links_line_says_when_it_expires() {
         let now = DateTime::parse_from_rfc3339("2026-12-11T12:00:00Z").unwrap().with_timezone(&Utc);

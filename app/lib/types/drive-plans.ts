@@ -320,7 +320,7 @@ export function formatPlanStorage(bytes: number): string {
 
 /** Where a subscription has to be managed, for the rails we cannot touch. */
 const MANAGED_BY_LABEL: Record<DriveManagedBy, string> = {
-  console: "Hippius Console",
+  console: "Hippius Drive on the web",
   stripe: "your Stripe billing portal",
   app_store: "the App Store",
   play_store: "Google Play",

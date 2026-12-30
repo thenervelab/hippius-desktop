@@ -109,7 +109,7 @@ export interface CaptureOptions {
    * Rust reads as `defaultLinkExpiry`. Absent from an older backend.
    */
   linkExpiry?: ShareTtl | null;
-  /** What a link gets with no choice made (Rust's, 30 days); shown as selected then. */
+  /** What a link gets with no choice made (Rust's: never); shown as selected then. */
   defaultLinkExpiry?: ShareTtl;
 }
 
