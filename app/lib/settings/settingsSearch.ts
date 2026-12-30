@@ -15,7 +15,7 @@ import type { SettingsSection } from "@/app/components/sidebar/settingsNavGating
 export interface SettingsSearchContext {
   /** The sections the sidebar lists (the feature gates and capture support). */
   sections: ReadonlySet<SettingsSection>;
-  /** Finder's "Share with Hippius" exists only on macOS. */
+  /** macOS only: Finder's "Share with Hippius", the screen recording permission. */
   mac: boolean;
   /** The server keeps a Trash (`drive_trash`), so Skip Trash is offered. */
   trash: boolean;
@@ -316,6 +316,15 @@ export const SETTINGS_SEARCH_INDEX: readonly SettingsSearchEntry[] = [
     title: "Record system audio",
     description: "What your computer plays.",
     keywords: ["sound", "speakers", "microphone"],
+  },
+  {
+    id: "capture-permission",
+    section: "capture",
+    group: "Permission",
+    title: "Screen recording permission",
+    description: "macOS asks again about once a month.",
+    keywords: ["privacy", "allow", "prompt", "system settings", "private window picker", "bypass"],
+    when: "mac",
   },
 
   // Security

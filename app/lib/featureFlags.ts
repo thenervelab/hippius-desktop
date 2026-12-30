@@ -157,13 +157,14 @@ export const REFERRALS_FEATURE_ENABLED = false;
 export const REFERRALS_COMING_SOON = true;
 
 /**
- * Screen capture: screenshots and (on macOS) recordings of an area, a window
- * or a whole screen, filed in the user's drive with a share link copied.
+ * Screen capture: screenshots and recordings of an area, a window or a whole
+ * screen, filed in the user's drive with a share link copied.
  *
  * This only says the build carries capture, and it does on every lane.
  * Which platforms actually get it is Rust's call (`capture_support`, which
- * reads `capture::rollout`): in production that is macOS, while Windows and
- * Linux stay in beta and staging until their hardware checklists pass.
+ * reads `capture::rollout`): macOS, Windows and Linux ship it on every lane
+ * today, but a platform or a feature can be held back to beta or staging
+ * there, and this computer may still lack what it needs (Rust says so).
  * So no surface may read this flag alone: the Drive header's Capture menu,
  * the tray, the Captures nav entry and page, the Settings section and the
  * image editor entries all also require Rust's answer
