@@ -4,7 +4,7 @@
 //! The Drive's Share dialog asks how long a link should live and whether it
 //! needs a password; a quick action cannot ask anything, so this command
 //! settles both the way the capture card's automatic link does: a public link
-//! that expires after Settings' "Links expire after" choice, 30 days unless
+//! that expires after Settings' "Links expire after" choice, never unless
 //! the user chose otherwise ([`link_ttl`]). Before minting it looks for the file's live
 //! link, by the same rule the Captures page uses to show one
 //! ([`link_belongs_to_file`]): one this device made for the file's path, or,
@@ -254,9 +254,12 @@ async fn existing_links(state: &AppState, account_id: &str, folder_label: &str, 
         .collect())
 }
 
-/// How long a quick or capture link lasts when the user has not chosen
-/// (F-31): a link made without a question should not stay public forever.
-pub const DEFAULT_LINK_TTL: ShareTtl = ShareTtl::Days30;
+/// How long a quick or capture link lasts when the user has not chosen: until
+/// it is revoked, a product decision so that every app makes capture links the
+/// same way (Drive on the web and the browser extension never expire them).
+/// Settings, "Links expire after" still gives them 1, 7 or 30 days, and the
+/// card and Manage link say which.
+pub const DEFAULT_LINK_TTL: ShareTtl = ShareTtl::Never;
 
 /// The lifetime of a quick or capture link: the user's saved choice
 /// (`CaptureOptions.link_expiry`, "never" included), else [`DEFAULT_LINK_TTL`].
@@ -269,7 +272,7 @@ pub const fn link_ttl(choice: Option<ShareTtl>) -> ShareTtl {
 }
 
 /// [`link_ttl`] for the saved options. Options that cannot be read count as
-/// no choice, so the link gets the default rather than never expiring.
+/// no choice, so the link gets the default.
 pub async fn chosen_link_ttl(state: &AppState) -> ShareTtl {
     let choice = match state.pool() {
         Ok(pool) => crate::capture::bar::load_options(pool).await.ok().and_then(|o| o.link_expiry),
@@ -942,16 +945,16 @@ mod tests {
         assert_eq!(failed, serde_json::json!({"status": "failed", "message": "m"}));
     }
 
-    /// F-31: a quick or capture link made with no choice saved lasts 30
-    /// days; a saved "never" stays never; any other saved choice is used.
-    /// Unreadable options count as no choice, never as "never".
+    /// A quick or capture link made with no choice saved never expires; any
+    /// saved choice, 30 days included, is used. Unreadable options count as
+    /// no choice.
     #[tokio::test]
-    async fn a_link_lasts_30_days_unless_the_user_chose_otherwise() {
+    async fn a_link_never_expires_unless_the_user_chose_otherwise() {
         use crate::capture::bar::{CaptureOptions, save_options};
 
-        assert_eq!(link_ttl(None), ShareTtl::Days30);
+        assert_eq!(link_ttl(None), ShareTtl::Never);
         let no_database = AppState::new();
-        assert_eq!(chosen_link_ttl(&no_database).await, ShareTtl::Days30);
+        assert_eq!(chosen_link_ttl(&no_database).await, ShareTtl::Never);
 
         let pool = sqlx::sqlite::SqlitePoolOptions::new()
             .max_connections(1)
@@ -961,9 +964,9 @@ mod tests {
         crate::utils::schema::ensure_table_schema(&pool).await.expect("schema");
         let state = AppState::new();
         state.set_pool(pool.clone());
-        assert_eq!(chosen_link_ttl(&state).await, ShareTtl::Days30, "nothing saved");
+        assert_eq!(chosen_link_ttl(&state).await, ShareTtl::Never, "nothing saved");
 
-        for chosen in [ShareTtl::Never, ShareTtl::Days7, ShareTtl::Hours24] {
+        for chosen in [ShareTtl::Days30, ShareTtl::Days7, ShareTtl::Hours24, ShareTtl::Never] {
             let options = CaptureOptions {
                 link_expiry: Some(chosen),
                 ..CaptureOptions::default()

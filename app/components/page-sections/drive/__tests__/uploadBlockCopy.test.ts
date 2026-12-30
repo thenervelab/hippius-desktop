@@ -18,15 +18,22 @@ describe("getUploadBlockDialogCopy", () => {
     expect(copy.description).not.toMatch(/\bstay available\b/);
   });
 
-  it("matches the free over-quota banner: files stay, Upgrade", () => {
-    const copy = getUploadBlockDialogCopy("over-capacity", "free");
+  it("matches the free over-quota banner: 30 days, then deleted, Upgrade", () => {
+    const copy = getUploadBlockDialogCopy("over-capacity", "free", true);
     expect(copy.title).toBe("You're over your free storage");
     expect(copy.description).toBe(
-      "Uploads are paused, your files stay available. Upgrade or free up space.",
+      `Uploads are paused. You have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free 10 GB are deleted.`,
     );
     expect(copy.primaryLabel).toBe("Upgrade");
+    expect(copy.description).not.toMatch(/—|stay available/);
+  });
+
+  // Exactly full is not over: nothing is on the clock.
+  it("words a full free storage without a deadline", () => {
+    const copy = getUploadBlockDialogCopy("over-capacity", "free");
+    expect(copy.title).toBe("Your free storage is full");
+    expect(copy.description).toBe("Uploads are paused. Upgrade or free up space.");
     expect(copy.description).not.toContain("days");
-    expect(copy.description).not.toMatch(/—/);
   });
 
   it("matches the paid over-quota banner: files stay, Upgrade", () => {

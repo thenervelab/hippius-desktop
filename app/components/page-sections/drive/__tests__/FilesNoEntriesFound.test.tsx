@@ -8,8 +8,11 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+const overview = vi.hoisted(() => ({
+  data: { source: "subscription" } as { source: string; overDisplay?: string | null },
+}));
 vi.mock("@/app/lib/hooks/api/useStorageOverview", () => ({
-  useStorageOverview: () => ({ data: { source: "subscription" } }),
+  useStorageOverview: () => overview,
 }));
 
 describe("FilesNoEntriesFound", () => {
@@ -49,5 +52,22 @@ describe("FilesNoEntriesFound", () => {
     expect(screen.queryByRole("button", { name: "Upload folder" })).not.toBeInTheDocument();
     rerender(<FilesNoEntriesFound onUploadFolder={vi.fn()} isStorageFull />);
     expect(screen.queryByRole("button", { name: "Upload folder" })).not.toBeInTheDocument();
+  });
+
+  // A paid plan ended over the free storage: the 30 days, then what is
+  // deleted, as the banners say it. A full paid plan keeps its own words.
+  it("says the plan-ended clock when over the free storage", () => {
+    overview.data = { source: "free", overDisplay: "2 GB over" };
+    const { rerender } = render(<FilesNoEntriesFound isStorageFull />);
+    expect(screen.getByText("You're over your free storage")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Uploads are paused. You have 30 days to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+      ),
+    ).toBeInTheDocument();
+
+    overview.data = { source: "subscription", overDisplay: null };
+    rerender(<FilesNoEntriesFound isStorageFull />);
+    expect(screen.getByText("You've used all the storage in your plan")).toBeInTheDocument();
   });
 });

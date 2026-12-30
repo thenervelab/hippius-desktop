@@ -286,8 +286,8 @@ async fn spawn_share_server() -> (String, ShareServer) {
     (url, server)
 }
 
-/// Neighbour (#897): a capture's link lasts 30 days when nothing is chosen,
-/// and what Settings chose once it is, a bar save in between included. The
+/// Neighbour (#897): a capture's link never expires when nothing is chosen,
+/// and lasts what Settings chose once it is, a bar save in between included. The
 /// link is made through the real capture-link path.
 // Multi-threaded: the share keystore blocks in place, as it does in the app.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -324,17 +324,17 @@ async fn a_capture_link_lasts_what_settings_chose() {
 
     let link = mint().await;
     assert_eq!(link.share_token, "tok_capture");
-    assert_eq!(*server.ttls.lock().unwrap(), vec!["30d"], "no choice: the 30-day default");
+    assert_eq!(*server.ttls.lock().unwrap(), vec!["never"], "no choice: the default never expires");
 
     app.save(json!({ "linkExpiry": "7d" })).await;
     app.save(json!({ "chatPreview": false })).await;
     mint().await;
-    app.save(json!({ "linkExpiry": "never" })).await;
+    app.save(json!({ "linkExpiry": "30d" })).await;
     app.save(json!({ "timerSecs": 5 })).await;
     mint().await;
     assert_eq!(
         *server.ttls.lock().unwrap(),
-        vec!["30d", "7d", "never"],
+        vec!["never", "7d", "30d"],
         "each link lasts what Settings chose"
     );
 }

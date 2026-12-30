@@ -32,6 +32,28 @@ describe("getDriveStatusBanner", () => {
     expect(banner?.dismissKey).toBeTruthy();
   });
 
+  // A cancelled plan says what happens to files over the free storage, with
+  // the day when it is known, or where the account stands once it is on
+  // Free and within it. Never "still here" with no deadline.
+  it("says the deadline for a cancelled plan, or that the account is on Free", () => {
+    const unknown = getDriveStatusBanner({ state: "canceled" }, undefined, null, "Jan 30, 2027");
+    expect(unknown?.description).toBe(
+      "You have until Jan 30, 2027 to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+    );
+    expect(getDriveStatusBanner({ state: "canceled" })?.description).toMatch(
+      new RegExp(`You have ${NO_PLAN_RETENTION_DAYS} days`),
+    );
+    expect(getDriveStatusBanner({ state: "canceled" }, "free")?.description).toBe(
+      "You're on the free 10 GB now. Pick a plan whenever you need more storage.",
+    );
+    expect(getDriveStatusBanner({ state: "canceled", managedBy: "app_store" }, undefined)?.description).toMatch(
+      /subscribe again in the App Store\. After that, files over the free 10 GB are deleted\./,
+    );
+    for (const capacity of [undefined, "free"] as const) {
+      expect(getDriveStatusBanner({ state: "canceled" }, capacity)?.description).not.toMatch(/still here|grace/i);
+    }
+  });
+
   // The status keeps saying "canceled" for the old plan after a new one is
   // bought, and while a plan set to end still runs: someone who holds a paid
   // plan must not be told it is cancelled.
@@ -169,7 +191,9 @@ describe("the no-plan banner is shared, not copied", () => {
 describe("an account past its free or plan allowance", () => {
   const over = "2.56 GB over your plan";
 
-  it("uses danger tone: uploads are paused and files stay", () => {
+  // A paid plan ended over the free storage: every app says the same
+  // thing, 30 days to act, then files over the free 10 GB are deleted.
+  it("uses danger tone and says the 30 days, then what is deleted", () => {
     const free = getOverQuotaBanner({
       capacitySource: "free",
       overDisplay: over,
@@ -177,9 +201,21 @@ describe("an account past its free or plan allowance", () => {
     // Same red treatment as no-plan — a hard upload block, not a soft warn.
     expect(free?.tone).toBe("danger");
     expect(free?.title).toMatch(/over your free storage/i);
-    expect(free?.description).toMatch(/uploads are paused/i);
-    expect(free?.description).toMatch(/files stay available/i);
+    expect(free?.description).toBe(
+      `Uploads are paused. You have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free 10 GB are deleted.`,
+    );
+    expect(free?.description).not.toMatch(/stay available|grace/i);
     expect(free?.action?.href).toBe(BILLING_ROUTE);
+  });
+
+  it("names the day when it is known", () => {
+    const free = getOverQuotaBanner({ capacitySource: "free", overDisplay: over, deadline: "Jan 30, 2027" });
+    expect(free?.description).toBe(
+      "Uploads are paused. You have until Jan 30, 2027 to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+    );
+    expect(getDriveStatusBanner({ state: "canceled" }, "free", over, "Jan 30, 2027")?.description).toContain(
+      "until Jan 30, 2027",
+    );
   });
 
   it("uses plan-upgrade wording on a paid plan", () => {

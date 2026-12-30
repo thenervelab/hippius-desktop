@@ -26,7 +26,7 @@ describe("pickHistoryRowDisplay", () => {
     // had the keystore entry surface with `filename: null` — the same
     // marker the active-list helper handles via `shareUrl === null`.
     expect(pickHistoryRowDisplay(null)).toEqual({
-      text: "Created from the console",
+      text: "Created on the web",
       isPlaceholder: true,
     });
   });

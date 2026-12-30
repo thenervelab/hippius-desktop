@@ -30,22 +30,29 @@ beforeEach(() => {
 const pressed = (name: string) =>
   within(screen.getByRole("group", { name: "Links expire after" })).getByRole("button", { name });
 
-// F-31: one-click links expire after Rust's default (30 days) unless the
-// user chose otherwise; "Never" stays a choice.
+// One-click links never expire unless the user chose otherwise (Rust's
+// default); every other lifetime stays a choice.
 describe("how long one-click links last", () => {
   it("shows Rust's default as selected when nothing was chosen", async () => {
-    stored = { ...REST, linkExpiry: null, defaultLinkExpiry: "30d" };
-    render(<LinkExpirySetting />);
-    await screen.findByRole("group", { name: "Links expire after" });
-    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "true");
-    expect(pressed("Never")).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("shows a saved Never as chosen, and saves only the new choice", async () => {
-    stored = { ...REST, linkExpiry: "never", defaultLinkExpiry: "30d" };
+    stored = { ...REST, linkExpiry: null, defaultLinkExpiry: "never" };
     render(<LinkExpirySetting />);
     await screen.findByRole("group", { name: "Links expire after" });
     expect(pressed("Never")).toHaveAttribute("aria-pressed", "true");
+    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("offers every lifetime", async () => {
+    stored = { ...REST, linkExpiry: null, defaultLinkExpiry: "never" };
+    render(<LinkExpirySetting />);
+    await screen.findByRole("group", { name: "Links expire after" });
+    for (const name of ["1 day", "7 days", "30 days", "Never"]) expect(pressed(name)).toBeInTheDocument();
+  });
+
+  it("shows a saved 30 days as chosen, and saves only the new choice", async () => {
+    stored = { ...REST, linkExpiry: "30d", defaultLinkExpiry: "never" };
+    render(<LinkExpirySetting />);
+    await screen.findByRole("group", { name: "Links expire after" });
+    expect(pressed("30 days")).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(pressed("7 days"));
     await waitFor(() =>
       expect(tauri.core.invoke).toHaveBeenCalledWith("capture_set_options", {

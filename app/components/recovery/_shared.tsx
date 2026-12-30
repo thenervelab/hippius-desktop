@@ -370,7 +370,9 @@ export const NewPasswordFields: React.FC<{
   errorMessage?: string;
   /** Enter in the second field. */
   onSubmit: () => void;
-}> = ({ value, label, placeholder, confirmLabel = "Confirm password", errorMessage, onSubmit }) => (
+  /** Keeps both values while a submit is being checked. */
+  readOnly?: boolean;
+}> = ({ value, label, placeholder, confirmLabel = "Confirm password", errorMessage, onSubmit, readOnly }) => (
   <>
     <PasswordField
       label={label}
@@ -378,6 +380,7 @@ export const NewPasswordFields: React.FC<{
       onChange={value.setPassword}
       errorMessage={errorMessage}
       placeholder={placeholder}
+      readOnly={readOnly}
     />
     <StrengthMeter strength={value.strength} />
     <PasswordField
@@ -389,6 +392,7 @@ export const NewPasswordFields: React.FC<{
       }
       onSubmit={onSubmit}
       placeholder="Confirm your password"
+      readOnly={readOnly}
     />
   </>
 );

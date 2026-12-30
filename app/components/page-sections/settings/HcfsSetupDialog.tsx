@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 import Dialog from "@/components/ui/Dialog";
 import { Button } from "@/components/ui";
-import { PasswordField } from "@/components/recovery/_shared";
+import { NewPasswordFields, useNewPassword } from "@/components/recovery/_shared";
 import { HCFS_CONFIG } from "@/app/lib/config";
 
 const ENCRYPTION_DOCS_URL =
@@ -21,6 +20,11 @@ interface HcfsSetupDialogProps {
 /**
  * Asks for the drive password once. Mounted only while it is open, so nothing
  * that was typed, nor that it was shown, is kept after it closes.
+ *
+ * The rule is the unlock password's: at least 10 characters and a Strong
+ * score from Rust, shown on the same meter. The two end up as one password
+ * (setting an unlock password later rewrites this one), so a weaker rule
+ * here would be the easy way round the stronger one. Rust checks it again.
  */
 export function HcfsSetupDialog({ open, ...props }: HcfsSetupDialogProps) {
   return open ? <OpenHcfsSetupDialog {...props} /> : null;
@@ -31,29 +35,12 @@ function OpenHcfsSetupDialog({
   onComplete,
   loading = false,
 }: Omit<HcfsSetupDialogProps, "open">) {
-  const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [error, setError] = useState("");
+  const newPassword = useNewPassword();
+  const canSubmit = !loading && newPassword.ready;
 
   const handleSubmit = () => {
-    setError("");
-
-    if (!password) {
-      setError("Password is required");
-      return;
-    }
-
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setError("Passwords do not match");
-      return;
-    }
-
-    onComplete({ serverUrl: HCFS_CONFIG.defaultServerUrl, password });
+    if (!canSubmit) return;
+    onComplete({ serverUrl: HCFS_CONFIG.defaultServerUrl, password: newPassword.password });
   };
 
   const handleClose = () => {
@@ -84,7 +71,7 @@ function OpenHcfsSetupDialog({
             variant="primary"
             size="xs"
             onClick={handleSubmit}
-            disabled={loading || !password || !confirmPassword}
+            disabled={!canSubmit}
             loading={loading}
           >
             {loading ? "Setting up..." : "Set up sync"}
@@ -92,20 +79,11 @@ function OpenHcfsSetupDialog({
         </>
       }
     >
-      <PasswordField
+      <NewPasswordFields
+        value={newPassword}
         label="Password"
         placeholder="Enter a strong password"
-        value={password}
-        onChange={setPassword}
-        readOnly={loading}
-      />
-      <PasswordField
-        label="Confirm password"
-        placeholder="Confirm your password"
-        value={confirmPassword}
-        onChange={setConfirmPassword}
         onSubmit={handleSubmit}
-        errorMessage={error || undefined}
         readOnly={loading}
       />
       <p className="text-body-04 text-drive-text-muted">
