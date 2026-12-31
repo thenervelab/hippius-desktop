@@ -16,11 +16,8 @@ import cn from "@/app/lib/utils/cn";
 import { Icons } from "@/components/ui";
 import { Button } from "@/components/ui/button";
 import SearchShortcutHint from "./SearchShortcutHint";
+import { noMatchTitle } from "@/components/page-sections/drive/NoMatchingResults";
 import Skeleton from "@/components/ui/skeleton";
-import {
-  NoEntriesIllustration,
-  NoEntriesIllustrationDark,
-} from "@/components/ui/icons";
 import type { FormattedUserFile } from "@/app/lib/hooks/use-user-files";
 import { useGlobalFileSearch } from "@/app/lib/hooks/useGlobalFileSearch";
 import useRecentUploads from "@/app/lib/hooks/useRecentUploads";
@@ -92,29 +89,19 @@ const SkeletonRow: FC<{ index: number }> = ({ index }) => (
   </div>
 );
 
-// Compact illustration + copy used for both empty states. The shared
-// `NoEntriesFound` wraps itself in decorative cards that collapse badly in a
-// narrow panel, so we render the same intent inline (mirrors the old
-// dropdown's empty state, scaled up for the wider modal).
+// What the palette says when it has no rows to show: one line, and a second
+// only where there is more to say ("Keep typing").
 const EmptyState: FC<{ title: string; description?: string }> = ({
   title,
   description,
 }) => (
-  <div className="flex items-center gap-3 px-4 py-6">
-    <div className="shrink-0 overflow-hidden">
-      <NoEntriesIllustration className="block dark:hidden size-14" />
-      <NoEntriesIllustrationDark className="hidden dark:block size-14" />
-    </div>
-    <div className="flex-1 min-w-0">
-      <h3 className="text-body-03 text-drive-text">
-        {title}
-      </h3>
-      {description ? (
-        <p className="mt-[2px] text-body-04 text-drive-text-muted">
-          {description}
-        </p>
-      ) : null}
-    </div>
+  <div className="px-4 py-6">
+    <h3 className="text-body-03 text-drive-text">{title}</h3>
+    {description ? (
+      <p className="mt-[2px] text-body-04 text-drive-text-muted">
+        {description}
+      </p>
+    ) : null}
   </div>
 );
 
@@ -387,10 +374,7 @@ const SidebarSearchModal: FC<SidebarSearchModalProps> = ({
           )}
 
           {view === "no-results" && (
-            <EmptyState
-              title="No matching results"
-              description={`No files found matching "${trimmed}". Try a different search term.`}
-            />
+            <EmptyState title={noMatchTitle(trimmed)} />
           )}
 
           {view === "recent-failed" && (

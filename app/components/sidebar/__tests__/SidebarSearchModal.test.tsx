@@ -42,6 +42,13 @@ describe("the search palette", () => {
     expect(screen.getByText("My Drive")).toBeInTheDocument();
   });
 
+  it("says in one line that nothing matches a search with no results", async () => {
+    renderPalette();
+    fireEvent.change(screen.getByRole("combobox", { name: "Search files" }), { target: { value: "zebra" } });
+    expect(await screen.findByText("Nothing matches “zebra”")).toBeInTheDocument();
+    expect(screen.queryByText(/Try a different search term/)).not.toBeInTheDocument();
+  });
+
   it("heads the latest files Recent uploads", () => {
     renderPalette();
     expect(screen.getByText("Recent uploads")).toBeInTheDocument();

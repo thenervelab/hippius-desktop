@@ -170,6 +170,7 @@ export default function OverviewFiles() {
         displayedData={shown}
         searchTerm=""
         activeFilters={activeFilters}
+        onClearSearch={() => setFilters({})}
         viewMode={viewMode}
         loadError={recent.error}
         onRetryLoad={() => void recent.refetch()}
