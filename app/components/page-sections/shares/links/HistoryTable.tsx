@@ -29,7 +29,7 @@ import { cn } from "@/lib/utils";
 import { formatBytes } from "@/lib/utils/formatBytes";
 
 import { HistoryStatusBadge } from "./LinkBadges";
-import { RowActionMenu } from "./LinkRowActions";
+import { RowActionMenu, type RowMenuAt } from "./LinkRowActions";
 import ListPager from "./ListPager";
 import { SHARES_PAGE_SIZE, sortingResetsPage, useListPage } from "./useListPage";
 
@@ -56,6 +56,27 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
   const { view, setPage } = useListPage(rows.length);
 
   const latest = useLatestRef({ onRemove });
+  // An entry's menu: its three dots, or the same menu at the pointer after a
+  // right-click (`menuAt`).
+  const menuFor = React.useCallback(
+    (entry: ShareHistoryEntry, menuAt?: RowMenuAt) => (
+      <RowActionMenu
+        name={pickHistoryRowDisplay(entry.filename).text}
+        menuAt={menuAt}
+        items={[
+          {
+            icon: <Trash2 className="size-4" />,
+            itemTitle: "Remove from history",
+            onItemClick: () => latest.current.onRemove(entry.shareToken),
+            variant: "destructive",
+          },
+        ]}
+      />
+    ),
+    [latest],
+  );
+  const [rowMenu, setRowMenu] = React.useState<{ id: string; x: number; y: number } | null>(null);
+  const closeRowMenu = React.useCallback(() => setRowMenu(null), []);
   const columns = React.useMemo(
     () => [
       historyColumnHelper.accessor((row) => row.filename ?? "", {
@@ -112,22 +133,10 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
         meta: COLUMN.actions,
         header: "",
         enableSorting: false,
-        cell: ({ row }) => (
-          <RowActionMenu
-            name={pickHistoryRowDisplay(row.original.filename).text}
-            items={[
-              {
-                icon: <Trash2 className="size-4" />,
-                itemTitle: "Remove from history",
-                onItemClick: () => latest.current.onRemove(row.original.shareToken),
-                variant: "destructive",
-              },
-            ]}
-          />
-        ),
+        cell: ({ row }) => menuFor(row.original),
       }),
     ],
-    [latest],
+    [menuFor],
   );
 
   const table = useReactTable({
@@ -159,7 +168,15 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
           </THead>
           <TBody>
             {table.getRowModel().rows.map((row) => (
-              <Tr key={row.id} className={PANEL_TABLE_ROW}>
+              <Tr
+                key={row.id}
+                className={PANEL_TABLE_ROW}
+                onContextMenu={(e: React.MouseEvent) => {
+                  if ((window.getSelection()?.toString().length ?? 0) > 0) return;
+                  e.preventDefault();
+                  setRowMenu({ id: row.id, x: e.clientX, y: e.clientY });
+                }}
+              >
                 {row.getVisibleCells().map((cell) => (
                   <Td key={cell.id} cell={cell} className={PANEL_TABLE_CELL} />
                 ))}
@@ -169,6 +186,12 @@ export default function HistoryTable({ rows, onRemove }: HistoryTableProps) {
         </Table>
       </TableWrapper>
       <ListPager view={view} total={rows.length} setPage={setPage} />
+      {rowMenu
+        ? (() => {
+            const entry = rows.find((r) => r.shareToken === rowMenu.id);
+            return entry ? menuFor(entry, { x: rowMenu.x, y: rowMenu.y, onClose: closeRowMenu }) : null;
+          })()
+        : null}
     </>
   );
 }

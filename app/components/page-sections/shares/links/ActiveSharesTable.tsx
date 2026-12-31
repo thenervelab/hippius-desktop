@@ -47,7 +47,7 @@ import { formatBytes } from "@/lib/utils/formatBytes";
 import { Badge, PausedBadge } from "./LinkBadges";
 import LinkCell from "./LinkCell";
 import { ActiveNameCell, FolderNameCell } from "./LinkNameCells";
-import { ActiveActionsCell, FolderActionsCell } from "./LinkRowActions";
+import { ActiveActionsCell, FolderActionsCell, type RowMenuAt } from "./LinkRowActions";
 import ListPager from "./ListPager";
 import { SHARES_PAGE_SIZE, sortingResetsPage, useListPage } from "./useListPage";
 
@@ -141,6 +141,46 @@ export default function ActiveSharesTable({
   const openFolderInsights = useSetAtom(folderInsightsAtom);
 
   const latest = useLatestRef({ onCopy, onRevoke, onChangeExpiry, onChangeFolderExpiry, onReshareFolder, busyToken });
+  // A row's menu: its three dots in the last column, or the same menu at the
+  // pointer when the row is right-clicked (`menuAt`).
+  const actionsFor = React.useCallback(
+    (original: ActiveShareRow, menuAt?: RowMenuAt) => {
+      const { onCopy, onRevoke, onChangeExpiry, onChangeFolderExpiry, onReshareFolder, busyToken } = latest.current;
+      if (original.kind === "file") {
+        return (
+          <ActiveActionsCell
+            row={original.file}
+            onCopy={onCopy}
+            onRevoke={(token) => onRevoke("file", token)}
+            onChangeExpiry={onChangeExpiry}
+            isBusy={original.file.shareToken === busyToken}
+            menuAt={menuAt}
+          />
+        );
+      }
+      return (
+        <FolderActionsCell
+          row={original.folder}
+          onCopy={onCopy}
+          onRevoke={(tokenHash) => onRevoke("folder", tokenHash)}
+          onChangeExpiry={onChangeFolderExpiry}
+          onReshare={onReshareFolder}
+          canActByHash={revokeByHashEnabled}
+          isBusy={original.folder.tokenHash === busyToken}
+          onViewInsights={
+            folderInsightsEnabled
+              ? () => openFolderInsights(folderInsightsTarget(original.folder, original.insightsOn))
+              : undefined
+          }
+          menuAt={menuAt}
+        />
+      );
+    },
+    [latest, revokeByHashEnabled, folderInsightsEnabled, openFolderInsights],
+  );
+  // The row a right-click opened the menu on, and where.
+  const [rowMenu, setRowMenu] = React.useState<{ id: string; x: number; y: number } | null>(null);
+  const closeRowMenu = React.useCallback(() => setRowMenu(null), []);
   const columns = React.useMemo(
     () => [
       activeColumnHelper.accessor(
@@ -313,47 +353,10 @@ export default function ActiveSharesTable({
         meta: COLUMN.actions,
         header: "",
         enableSorting: false,
-        cell: ({ row }) => {
-          const original = row.original;
-          const { onCopy, onRevoke, onChangeExpiry, onChangeFolderExpiry, onReshareFolder, busyToken } = latest.current;
-          if (original.kind === "file") {
-            return (
-              <ActiveActionsCell
-                row={original.file}
-                onCopy={onCopy}
-                onRevoke={(token) => onRevoke("file", token)}
-                onChangeExpiry={onChangeExpiry}
-                isBusy={original.file.shareToken === busyToken}
-              />
-            );
-          }
-          return (
-            <FolderActionsCell
-              row={original.folder}
-              onCopy={onCopy}
-              onRevoke={(tokenHash) => onRevoke("folder", tokenHash)}
-              onChangeExpiry={onChangeFolderExpiry}
-              onReshare={onReshareFolder}
-              canActByHash={revokeByHashEnabled}
-              isBusy={original.folder.tokenHash === busyToken}
-              onViewInsights={
-                folderInsightsEnabled
-                  ? () => openFolderInsights(folderInsightsTarget(original.folder, original.insightsOn))
-                  : undefined
-              }
-            />
-          );
-        },
+        cell: ({ row }) => actionsFor(row.original),
       }),
     ],
-    [
-      latest,
-      revokeByHashEnabled,
-      insightsEnabled,
-      listingCounts,
-      folderInsightsEnabled,
-      openFolderInsights,
-    ],
+    [insightsEnabled, listingCounts, folderInsightsEnabled, openFolderInsights, actionsFor],
   );
 
   const table = useReactTable({
@@ -436,6 +439,12 @@ export default function ActiveSharesTable({
                     highlightedRowIds.has(row.id) || undefined
                   }
                   className={PANEL_TABLE_ROW}
+                  onContextMenu={(e: React.MouseEvent) => {
+                    // A selection of the link's text keeps the system's Copy.
+                    if ((window.getSelection()?.toString().length ?? 0) > 0) return;
+                    e.preventDefault();
+                    setRowMenu({ id: row.id, x: e.clientX, y: e.clientY });
+                  }}
                 >
                   {row.getVisibleCells().map((cell) => (
                     <Td key={cell.id} cell={cell} className={PANEL_TABLE_CELL} />
@@ -447,6 +456,12 @@ export default function ActiveSharesTable({
         </div>
       </TableWrapper>
       {loading ? null : <ListPager view={view} total={rows.length} setPage={setPage} />}
+      {rowMenu
+        ? (() => {
+            const target = rows.find((r) => activeShareRowId(r) === rowMenu.id);
+            return target ? actionsFor(target, { x: rowMenu.x, y: rowMenu.y, onClose: closeRowMenu }) : null;
+          })()
+        : null}
     </>
   );
 }
