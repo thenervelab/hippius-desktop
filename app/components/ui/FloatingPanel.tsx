@@ -131,7 +131,7 @@ export default function FloatingPanel({
             </Dialog.Title>
             <Dialog.Close
               aria-label="Close"
-              className="-m-1 flex size-7 shrink-0 items-center justify-center rounded-md text-drive-text transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40"
+              className="-m-1 flex size-7 shrink-0 items-center justify-center rounded-md text-drive-text transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent"
             >
               <X className="size-5" strokeWidth={1.5} />
             </Dialog.Close>

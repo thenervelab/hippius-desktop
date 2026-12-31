@@ -221,8 +221,10 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
             type="button"
             aria-label="Open account menu"
             className={cn(
-              // No focus ring (Radix returns focus here on close; a ring
-              // showed the browser/brand blue as a clipped bar).
+              // The ring is drawn by the pill (expanded) or the circle
+              // (rail), not the browser: its outline showed as a clipped bar.
+              // `focus-visible` only, so the ring is there when the menu
+              // closes from the keyboard and not after a click.
               "group flex items-center outline-none",
               // Collapsed: a fixed 36px circle around the 30px avatar — the
               // hover surface is a concentric halo painted by the button
@@ -238,6 +240,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
                 ? cn(
                     "size-9 shrink-0 justify-center rounded-full transition-colors duration-200",
                     "hover:bg-white/30 focus-visible:bg-white/30 data-[state=open]:bg-white/30",
+                    "focus-visible:ring-2 focus-visible:ring-drive-accent",
                     "dark:hover:bg-white/10 dark:focus-visible:bg-white/10 dark:data-[state=open]:bg-white/10",
                   )
                 : "relative flex-1 self-stretch gap-1.5 min-w-0",
@@ -258,6 +261,7 @@ const ProfileCard: React.FC<ProfileCardProps> = ({
                 className={cn(
                   "absolute -inset-x-1.5 inset-y-0 rounded-lg transition-colors duration-200",
                   "group-hover:bg-white/30 group-focus-visible:bg-white/30 group-data-[state=open]:bg-white/30",
+                  "group-focus-visible:ring-2 group-focus-visible:ring-drive-accent",
                   "dark:group-hover:bg-white/10 dark:group-focus-visible:bg-white/10 dark:group-data-[state=open]:bg-white/10",
                 )}
               />

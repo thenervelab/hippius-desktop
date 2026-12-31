@@ -43,6 +43,13 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(mediaBlock(css, /@media\s*\(max-height:\s*760px\)/)).toMatch(/min-h-\\\[38px\\\][^{]*\{\s*min-height:\s*38px/);
   });
 
+  // The gap around a focused filled button is a painted box-shadow, so its
+  // colour must reach the stylesheet as the card colour, not transparent.
+  it("paints the gap around a focused filled button in the card colour", async () => {
+    const css = await compile("components/ui/button/index.tsx");
+    expect(css).toMatch(/ring-offset-drive-surface:focus-visible\s*\{[^}]*--tw-ring-offset-color:[^;]*var\(--drive-surface\)/);
+  });
+
   it("shows the top bar's plan chip on windows from 1180px", async () => {
     const css = await compile("components/top-bar/TopBarActions.tsx");
     expect(css).toMatch(/@media\s*\(min-width:\s*1180px\)\s*\{[^}]*display:\s*block/);

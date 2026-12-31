@@ -48,7 +48,7 @@ export default function PickArea({
             onClick={onPick}
             disabled={disabled}
             title="Choose another folder"
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed"
+            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:cursor-not-allowed"
           >
             <Icon aria-hidden className="size-[18px] shrink-0 text-drive-accent-link" strokeWidth={1.75} />
             <span className="min-w-0 break-all text-body-03 text-drive-text">{path}</span>
@@ -64,7 +64,7 @@ export default function PickArea({
           type="button"
           onClick={onPick}
           disabled={disabled}
-          className="flex w-full flex-col items-center gap-2 rounded-lg px-4 py-8 text-center transition-colors hover:bg-drive-row-unread focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed"
+          className="flex w-full flex-col items-center gap-2 rounded-lg px-4 py-8 text-center transition-colors hover:bg-drive-row-unread focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:cursor-not-allowed"
         >
           <Icon aria-hidden className="size-6 text-drive-accent-link" strokeWidth={1.5} />
           <span className="text-body-03 text-drive-text">{label}</span>

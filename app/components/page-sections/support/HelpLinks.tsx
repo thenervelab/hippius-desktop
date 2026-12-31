@@ -32,7 +32,7 @@ function HelpLinkCard({
     <button
       type="button"
       onClick={() => void openUrl(href)}
-      className="group flex min-w-0 flex-row items-start gap-3 rounded-panel border border-drive-border bg-drive-surface p-4 text-left shadow-bevel transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 sm:flex-col"
+      className="group flex min-w-0 flex-row items-start gap-3 rounded-panel border border-drive-border bg-drive-surface p-4 text-left shadow-bevel transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent sm:flex-col"
     >
       <span
         aria-hidden

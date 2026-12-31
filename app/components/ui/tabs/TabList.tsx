@@ -60,7 +60,7 @@ export function tabIndexForKey(key: string, index: number, count: number): numbe
   }
 }
 
-const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40";
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-drive-accent";
 
 const TabList: React.FC<TabListProps> = ({
   tabs,

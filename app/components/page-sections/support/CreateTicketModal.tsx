@@ -293,7 +293,7 @@ const CreateTicketModal = forwardRef<CreateTicketModalRef, Props>(
             onClick={handlePickAttachment}
             disabled={formDisabled}
             className={cn(
-              "flex h-[38px] w-full items-center justify-between rounded-panel bg-drive-muted px-2 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+              "flex h-[38px] w-full items-center justify-between rounded-panel bg-drive-muted px-2 text-drive-text-menu transition-colors hover:bg-drive-nav-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
               formDisabled && "pointer-events-none",
               isLoading && "opacity-60",
               created && "ring-1 ring-drive-danger/40",
