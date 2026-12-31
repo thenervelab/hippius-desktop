@@ -54,6 +54,8 @@ interface StagedChangesDialogProps {
   onResolutionsChange: (next: ResolutionMap) => void;
   onSync: () => void;
   onCancel: () => void;
+  /** The drive's name, so a review says which drive it is about. */
+  driveName?: string;
 }
 
 const CONFLICT_TYPE_LABELS: Record<string, string> = {
@@ -73,6 +75,14 @@ const RESOLUTION_OPTIONS: { value: ConflictResolution; label: string }[] = [
   { value: "skip", label: "Skip for now" },
 ];
 
+/** The dialog's one line about conflicts, naming the drive when it is known. */
+export function conflictLine(count: number, driveName?: string): string {
+  const where = driveName ? ` in \u201c${driveName}\u201d` : "";
+  return count === 1
+    ? `One file${where} changed in two places. Choose which version to keep, then sync.`
+    : `${count} files${where} changed in two places. Choose which versions to keep, then sync.`;
+}
+
 const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
   open,
   onClose,
@@ -82,6 +92,7 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
   onResolutionsChange,
   onSync,
   onCancel,
+  driveName,
 }) => {
   const conflicts = useMemo(
     () => stagedChanges?.conflicts ?? [],
@@ -136,9 +147,7 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
       description={
         stagedChanges && totalOperations > 0
           ? hasConflicts
-            ? conflictCount === 1
-              ? "One file changed in two places. Choose which version to keep, then sync."
-              : `${conflictCount} files changed in two places. Choose which versions to keep, then sync.`
+            ? conflictLine(conflictCount, driveName)
             : "This is what the next sync does."
           : undefined
       }
@@ -187,22 +196,33 @@ const StagedChangesDialog: FC<StagedChangesDialogProps> = ({
           <div className="-mx-3 flex max-h-[420px] flex-col gap-2 overflow-y-auto px-3">
             {hasConflicts && (
               <div>
-                {/* Bulk resolver. `value` is derived from the rows, so it
-                    shows no active segment while they disagree instead of
-                    asserting a selection that isn't real. */}
-                <div className="mb-2">
-                  <SegmentedControl
-                    ariaLabel={`Apply one resolution to all ${conflictCount} conflicts`}
-                    fullWidth
-                    showActiveIndicator={false}
-                    options={RESOLUTION_OPTIONS}
-                    value={bulkSelection}
-                    onChange={(resolution) =>
-                      onResolutionsChange(applyToAll(conflicts, resolution))
-                    }
-                    disabled={isSyncing}
-                  />
-                </div>
+                {/* Bulk resolver, only when there is more than one file:
+                    with one, the row's own choice is the same control. It is
+                    led by "All N files", like the failed files dialog, so it
+                    does not read as four unexplained buttons. `value` is
+                    derived from the rows, so it shows no active segment while
+                    they disagree instead of asserting a selection that isn't
+                    real. */}
+                {conflictCount > 1 && (
+                  <div className="mb-2 flex items-center gap-3">
+                    <span className="shrink-0 pl-3 text-body-04 text-drive-text-muted">
+                      All {conflictCount} files
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <SegmentedControl
+                        ariaLabel={`Apply one resolution to all ${conflictCount} conflicts`}
+                        fullWidth
+                        showActiveIndicator={false}
+                        options={RESOLUTION_OPTIONS}
+                        value={bulkSelection}
+                        onChange={(resolution) =>
+                          onResolutionsChange(applyToAll(conflicts, resolution))
+                        }
+                        disabled={isSyncing}
+                      />
+                    </div>
+                  </div>
+                )}
 
                 <div className="divide-y divide-drive-border overflow-hidden rounded-lg border border-drive-border bg-drive-surface">
                   {conflicts.map((conflict) => (

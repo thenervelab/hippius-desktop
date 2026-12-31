@@ -45,7 +45,8 @@ function makeStaged(overrides: Partial<StagedChanges> = {}): StagedChanges {
 function renderDialog({
   resolutions = {},
   staged = makeStaged(),
-}: { resolutions?: ResolutionMap; staged?: StagedChanges } = {}) {
+  driveName,
+}: { resolutions?: ResolutionMap; staged?: StagedChanges; driveName?: string } = {}) {
   const onResolutionsChange = vi.fn();
   const onSync = vi.fn();
   render(
@@ -58,6 +59,7 @@ function renderDialog({
       onResolutionsChange={onResolutionsChange}
       onSync={onSync}
       onCancel={vi.fn()}
+      driveName={driveName}
     />,
   );
   return { onResolutionsChange, onSync };
@@ -152,5 +154,24 @@ describe("StagedChangesDialog", () => {
   it("does not warn when the review genuinely resolves something", () => {
     renderDialog({ resolutions: { c1: "skip", c2: "keep_both" } });
     expect(screen.queryByText(/none will be resolved/i)).not.toBeInTheDocument();
+  });
+
+  it("leads the bulk choice with how many files it covers", () => {
+    renderDialog();
+    expect(screen.getByText("All 2 files")).toBeInTheDocument();
+  });
+
+  it("offers no bulk choice for a single conflict, whose row already has one", () => {
+    const staged = makeStaged();
+    renderDialog({ staged: { ...staged, conflicts: staged.conflicts.slice(0, 1) } });
+    expect(screen.queryByRole("group", { name: /apply one resolution/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/^One file changed in two places/)).toBeInTheDocument();
+  });
+
+  it("names the drive the conflicts are in", () => {
+    renderDialog({ driveName: "Work" });
+    expect(
+      screen.getByText("2 files in \u201cWork\u201d changed in two places. Choose which versions to keep, then sync."),
+    ).toBeInTheDocument();
   });
 });
