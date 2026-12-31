@@ -86,7 +86,7 @@ describe("the tray's ⋮ menu", () => {
       "Open Hippius Drive⌘O",
       "Open captures folder",
       "Settings⌘,",
-      "Help & Support",
+      "Help",
       "Quit Hippius Drive⌘Q",
     ]);
     expect(within(menu).getAllByRole("separator")).toHaveLength(2);
@@ -135,7 +135,7 @@ describe("the tray's ⋮ menu", () => {
     expect(invoked("hide_tray_panel")).toHaveLength(1);
   });
 
-  it("opens Subscription Plans from the plan, Settings and Help in the main window", async () => {
+  it("opens Storage & Plan from the plan, Settings and Help in the main window", async () => {
     let menu = await openMenu();
     fireEvent.click(within(menu).getByRole("menuitem", { name: /^Plan:/ }));
     await waitFor(() => expect(emitted(TRAY_OPEN_PAGE_EVENT)).toEqual([{ page: "plans" }]));
@@ -146,7 +146,7 @@ describe("the tray's ⋮ menu", () => {
     fireEvent.click(within(menu).getByRole("menuitem", { name: /^Settings/ }));
     fireEvent.keyDown(screen.getByRole("button", { name: "More" }), { key: "Enter" });
     menu = await screen.findByRole("menu", { name: "More" });
-    fireEvent.click(within(menu).getByRole("menuitem", { name: /^Help & Support/ }));
+    fireEvent.click(within(menu).getByRole("menuitem", { name: /^Help$/ }));
     await waitFor(() =>
       expect(emitted(TRAY_OPEN_PAGE_EVENT)).toEqual([{ page: "plans" }, { page: "settings" }, { page: "support" }]),
     );
@@ -199,5 +199,12 @@ describe("the tray's ⋮ menu", () => {
       window.dispatchEvent(new Event("blur"));
     });
     await waitFor(() => expect(menu).not.toBeInTheDocument());
+  });
+
+  it("names the balance and the plan as the app does, for a screen reader", async () => {
+    const menu = await openMenu();
+    await within(menu).findByTestId("tray-menu-plan");
+    expect(within(menu).getByRole("menuitem", { name: "Top up. Account Balance $12.34" })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /^Plan: .*\. Open Storage & Plan$/ })).toBeInTheDocument();
   });
 });

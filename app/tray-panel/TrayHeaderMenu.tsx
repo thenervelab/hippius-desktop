@@ -27,7 +27,8 @@ import { openCapturesFolder, openMainPage, openMainWindow, quitFromTray } from "
 export const OPEN_HIPPIUS_LABEL = "Open Hippius Drive";
 export const CAPTURES_FOLDER_LABEL = "Open captures folder";
 export const SETTINGS_LABEL = "Settings";
-export const HELP_LABEL = "Help & Support";
+// The page and the top bar's "?" menu both call it Help.
+export const HELP_LABEL = "Help";
 export const QUIT_LABEL = "Quit Hippius Drive";
 
 /** The header's own button look (the bell's), so ⋮ reads as one of them. */
@@ -51,7 +52,7 @@ export const PLAN_UNAVAILABLE = "Couldn't load your plan";
 /**
  * The ⋮ menu at the header's right end, beside the balance and the bell
  * (which stay where they are): the balance with Top up, the plan, then
- * Open Hippius, the captures folder, Settings and Help & Support, then
+ * Open Hippius, the captures folder, Settings and Help, then
  * Quit. Everything that opens a page asks the main window
  * (`openMainPage`); the popover never navigates.
  *
@@ -142,7 +143,7 @@ export default function TrayHeaderMenu({
       <DropdownMenuContent align="end" sideOffset={8} className={cn(CONTENT_CLASSES, "w-[17.5rem]")}>
         <DropdownMenuItem
           className="gap-3"
-          aria-label={`Top up. Balance ${balanceText}`}
+          aria-label={`Top up. Account Balance ${balanceText}`}
           onSelect={() => select(() => openMainPage("top-up"))}
         >
           <span className="flex min-w-0 flex-1 flex-col">
@@ -157,7 +158,7 @@ export default function TrayHeaderMenu({
         </DropdownMenuItem>
         <DropdownMenuItem
           className="gap-3"
-          aria-label={`Plan: ${planText ?? "loading"}. Open Subscription Plans`}
+          aria-label={`Plan: ${planText ?? "loading"}. Open Storage & Plan`}
           onSelect={() => select(() => openMainPage("plans"))}
         >
           <span className="flex min-w-0 flex-1 flex-col">
