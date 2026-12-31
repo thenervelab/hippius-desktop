@@ -63,15 +63,24 @@ describe("DriveStatusBanner", () => {
   });
 
   // A plan that ended over the free storage: the banner names the day the
-  // files over it are deleted, from the subscription's own dates.
-  it("names the deletion day once the plan has ended", () => {
+  // drive becomes read-only, from the subscription's own dates, and says
+  // so plainly once that day has come.
+  it("names the read-only day once the plan has ended", () => {
     overview.source = "free";
     overview.overDisplay = "4.2 GB over";
+    subscription.data = { active: false, period_end: new Date(Date.now() - 2 * 86_400_000).toISOString() };
+    const { unmount } = render(<DriveStatusBanner />);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /Uploads are paused\. From .+ your drive is read-only until you free up space or pick a plan\. Your files are not deleted\./,
+    );
+    unmount();
+
     subscription.data = { active: false, period_end: "2026-01-01T12:00:00Z" };
     render(<DriveStatusBanner />);
     expect(screen.getByRole("status")).toHaveTextContent(
-      /You have until Jan 31, 2026 to download files or pick a plan\. After that, files over the free 10 GB are deleted\./,
+      "Your drive is read-only until you free up space or pick a plan. Your files are not deleted.",
     );
+    expect(screen.getByRole("status")).not.toHaveTextContent(/deleted on|are deleted/);
     overview.overDisplay = null;
     subscription.data = undefined;
   });

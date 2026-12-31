@@ -53,7 +53,7 @@ function resolveCopy(
   }
 
   // Live eligibility refused without an Overview block (rare race). Prefer
-  // over-quota wording: files stay, no 30-day deletion clock.
+  // over-quota wording: files stay, no read-only date.
   return genericUpgradeCopy;
 }
 

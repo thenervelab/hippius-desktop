@@ -54,29 +54,47 @@ describe("DriveCancelPlanDialog", () => {
     expect(screen.queryByText(/You store/)).not.toBeInTheDocument();
   });
 
-  // Over the free storage: 30 days, then what is over it is deleted. The
-  // apps once said "after a grace period" here.
-  it("says the 30 days, then what is deleted, to an account over the free storage", () => {
+  // Over the free storage: the drive becomes read-only a set window after
+  // the plan ends, and nothing is deleted. The apps once said files were
+  // deleted here.
+  it("says when the drive becomes read-only to an account over the free storage", () => {
     open();
     expect(
       screen.getByText(
-        "If you're still over 10 GB, you have 30 days to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+        "14 days after the plan ends, if you're still over 10 GB, your drive becomes read-only until you free up space or pick a plan. Your files are not deleted.",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/grace period/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/grace period|are deleted/)).not.toBeInTheDocument();
+  });
+
+  it("names the read-only day, 14 days after the plan ends, when the end is known", () => {
+    open({ endsOn: "Jan 5, 2027", periodEnd: "2027-01-05T12:00:00Z" });
+    expect(
+      screen.getByText(
+        "On Jan 19, 2027, if you're still over 10 GB, your drive becomes read-only until you free up space or pick a plan. Your files are not deleted.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("says the same after the move to a plan that fits cannot be paid", () => {
     const solo: DrivePlan = { ...FREE, code: "solo", name: "Starter", storage_bytes: 1024 ** 4, price_credits_monthly: 5, is_free: false };
     open({ fitPlan: solo });
-    expect(screen.getByText(/If it can't be paid, you have 30 days to download files or pick a plan\. After that, files over the free 10 GB are deleted\./)).toBeInTheDocument();
-    expect(screen.queryByText(/grace period/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /If it can't be paid, your drive becomes read-only 14 days after the plan ends until you free up space or pick a plan\. Your files are not deleted\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/grace period|are deleted/)).not.toBeInTheDocument();
   });
 
-  it("says the 30 day deadline to an account with no free tier", () => {
+  it("says the 90 day read-only window to an account with no free tier", () => {
     open({ freePlan: null });
     expect(
-      screen.getByText("This account has no free storage. Files are deleted 30 days after the plan ends unless you subscribe again."),
+      screen.getByText(
+        "This account has no free storage, so uploads stop when the plan ends. 90 days after the plan ends, your drive becomes read-only until you subscribe again. Your files are not deleted.",
+      ),
     ).toBeInTheDocument();
+    open({ freePlan: null, endsOn: "Jan 5, 2027", periodEnd: "2027-01-05T12:00:00Z" });
+    expect(screen.getByText(/On Apr 5, 2027 your drive becomes read-only until you subscribe again\./)).toBeInTheDocument();
   });
 });

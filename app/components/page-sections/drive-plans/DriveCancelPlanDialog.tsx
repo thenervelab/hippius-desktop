@@ -5,7 +5,11 @@ import { AlertTriangle } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import Dialog from "@/components/ui/Dialog";
-import { NO_PLAN_RETENTION_DAYS } from "@/components/page-sections/drive/service-status/driveStatusBannerState";
+import {
+  NO_PLAN_READ_ONLY_DAYS,
+  PLAN_ENDED_READ_ONLY_DAYS,
+} from "@/components/page-sections/drive/service-status/driveStatusBannerState";
+import { readOnlyDayAfter } from "@/components/page-sections/drive/service-status/readOnlyDate";
 import { drivePlanLabel, formatPlanPrice, formatPlanStorage, type DrivePlan } from "@/lib/types/drive-plans";
 import { trimSizeZeros } from "@/lib/utils/trimSizeZeros";
 
@@ -15,6 +19,8 @@ export interface DriveCancelPlanDialogProps {
   planName: string;
   /** The last paid day of a backend-billed plan; null for one that ends at once. */
   endsOn: string | null;
+  /** The same day as the API sends it (ISO), to count the read-only day from. */
+  periodEnd?: string | null;
   /** What the account falls back to; null when it has no free tier. */
   freePlan: DrivePlan | null;
   /** Bytes stored, null while unknown. Decides whether the warning shows. */
@@ -53,6 +59,7 @@ const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
   open,
   planName,
   endsOn,
+  periodEnd = null,
   freePlan,
   usedBytes,
   usedDisplay,
@@ -66,6 +73,12 @@ const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
   const freeBytes = freePlan?.storage_bytes ?? 0;
   const freeSize = freePlan ? formatPlanStorage(freeBytes) : null;
   const over = freePlan !== null && typeof usedBytes === "number" && usedBytes > freeBytes;
+  // The day the drive becomes read-only if it is still over the free
+  // storage (or, with none, at all): a set window after the plan ends.
+  const readOnlyOn = endsOn
+    ? readOnlyDayAfter(periodEnd, freePlan ? PLAN_ENDED_READ_ONLY_DAYS : NO_PLAN_READ_ONLY_DAYS)
+    : null;
+  const filesKept = "Your files are not deleted.";
   const description = endsOn
     ? `${planName} stays active until ${endsOn} and is not renewed.`
     : `${planName} ends as soon as you confirm.`;
@@ -122,15 +135,22 @@ const DriveCancelPlanDialog: FC<DriveCancelPlanDialogProps> = ({
                   </p>
                   <p>{`${endsOn ? `From ${endsOn}, uploads` : "Uploads"} pause until you're under ${freeSize}.`}</p>
                   <p>
-                    {/* The plan-ended rule every app states: 30 days from the
-                        end, then what is over the free storage is deleted. */}
+                    {/* The plan-ended rule every app states: a set window
+                        after the end, the drive becomes read-only until there
+                        is room or a plan, and nothing is deleted. */}
                     {fitPlan
-                      ? `If you're still over ${freeSize}, your Drive moves to ${drivePlanLabel(fitPlan)} (${formatPlanPrice(fitPlan)} a month), the smallest plan that fits, paid from your Account Balance. If it can't be paid, you have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free ${freeSize} are deleted.`
-                      : `If you're still over ${freeSize}, you have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free ${freeSize} are deleted.`}
+                      ? `If you're still over ${freeSize}, your Drive moves to ${drivePlanLabel(fitPlan)} (${formatPlanPrice(fitPlan)} a month), the smallest plan that fits, paid from your Account Balance. If it can't be paid, your drive becomes read-only ${readOnlyOn ? `on ${readOnlyOn}` : `${PLAN_ENDED_READ_ONLY_DAYS} days after the plan ends`} until you free up space or pick a plan. ${filesKept}`
+                      : `${readOnlyOn ? `On ${readOnlyOn}` : `${PLAN_ENDED_READ_ONLY_DAYS} days after the plan ends`}, if you're still over ${freeSize}, your drive becomes read-only until you free up space or pick a plan. ${filesKept}`}
                   </p>
                 </>
               ) : (
-                <p>{`This account has no free storage. Files are deleted ${NO_PLAN_RETENTION_DAYS} days after the plan ends unless you subscribe again.`}</p>
+                <p>
+                  {`This account has no free storage, so uploads stop when the plan ends. ${
+                    readOnlyOn
+                      ? `On ${readOnlyOn} your drive becomes read-only`
+                      : `${NO_PLAN_READ_ONLY_DAYS} days after the plan ends, your drive becomes read-only`
+                  } until you subscribe again. ${filesKept}`}
+                </p>
               )}
             </div>
           </div>

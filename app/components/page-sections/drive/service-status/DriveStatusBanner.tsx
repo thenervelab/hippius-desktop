@@ -14,7 +14,7 @@ import {
   getDriveStatusBanner,
   type DriveStatusBanner as DriveStatusBannerContent,
 } from "./driveStatusBannerState";
-import { filesDeletedOn } from "./filesDeletedOn";
+import { readOnlyDate } from "./readOnlyDate";
 
 /**
  * A `Banner` from a resolver: tone, copy, optional action, optional
@@ -114,7 +114,7 @@ const DriveStatusBanner: React.FC<{ className?: string }> = ({ className }) => {
   // The capacity decision comes from Rust; an account with none of it
   // gets the loudest banner here, ahead of any billing state.
   const { data: overview } = useStorageOverview();
-  // When the plan ended and files are on the clock, the banners name the day.
+  // When the plan ended, the banners name the day the drive becomes read-only.
   const { data: subscription } = useDriveSubscription();
 
   return (
@@ -123,7 +123,7 @@ const DriveStatusBanner: React.FC<{ className?: string }> = ({ className }) => {
         data,
         overview?.source,
         overview?.overDisplay,
-        filesDeletedOn(subscription),
+        readOnlyDate(subscription, overview?.source),
       )}
       actionAsButton={false}
       className={cn("mx-3 mb-3.5", className)}
