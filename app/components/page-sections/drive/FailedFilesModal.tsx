@@ -35,7 +35,8 @@ import { getFileTypeFromExtension } from "@/lib/utils/getTileTypeFromExtension";
 import { getFilePartsFromFileName } from "@/lib/utils";
 import { cn } from "@/lib/utils";
 
-type Action = "retry" | "skip" | "exclude";
+export type FailedFileAction = "retry" | "skip" | "exclude";
+type Action = FailedFileAction;
 
 const ACTION_TO_COMMAND: Record<Action, string> = {
   retry: "sp_retry_file",
@@ -43,11 +44,28 @@ const ACTION_TO_COMMAND: Record<Action, string> = {
   exclude: "sp_exclude_file",
 };
 
-const ACTION_TO_TOAST: Record<Action, string> = {
-  retry: "File will retry on next sync cycle",
-  skip: "File skipped for this session",
-  exclude: "File permanently excluded from sync",
-};
+/**
+ * What a toast says after Retry, Skip or Exclude: what now happens to the
+ * file, in the words the dialog's own line uses ("skip until the app
+ * restarts", "leave a file out of syncing"), never "sync cycle" or "session".
+ */
+export function failedFileDoneMessage(action: Action, count: number): string {
+  const what = count === 1 ? "1 file" : `${count} files`;
+  switch (action) {
+    case "retry":
+      return count === 1 ? "Trying again on the next sync" : `Trying ${what} again on the next sync`;
+    case "skip":
+      return count === 1 ? "Skipped until Hippius restarts" : `Skipped ${what} until Hippius restarts`;
+    case "exclude":
+      return count === 1 ? "Left out of syncing" : `Left ${what} out of syncing`;
+  }
+}
+
+/** The title of a toast for an action that did not go through. */
+export function failedFileErrorTitle(action: Action, what: string): string {
+  const verb = action === "retry" ? "retry" : action === "skip" ? "skip" : "exclude";
+  return `Couldn\u2019t ${verb} ${what}`;
+}
 
 // (label, path) is the unique pair the Rust IPC keys on; mirror it
 // locally so optimistic-remove and per-row "in flight" tracking stay
@@ -88,10 +106,10 @@ export default function FailedFilesModal() {
           label: file.label,
           path: file.path,
         });
-        toast.success(ACTION_TO_TOAST[action], { duration: 4000 });
+        toast.success(failedFileDoneMessage(action, 1), { duration: 4000 });
         removeFromList((f) => f.label === file.label && f.path === file.path);
       } catch (err) {
-        toast.error(`Failed to ${action} file: ${errorMessage(err)}`);
+        toast.error(failedFileErrorTitle(action, file.fileName), { description: errorMessage(err) });
       } finally {
         setInFlight((prev) => {
           const next = new Set(prev);
@@ -139,19 +157,13 @@ export default function FailedFilesModal() {
         const succeededKeys = new Set(succeeded.map(rowKey));
         removeFromList((f) => succeededKeys.has(rowKey(f)));
         toast.success(
-          `${succeeded.length} ${succeeded.length === 1 ? "file" : "files"} ${
-            action === "retry"
-              ? "will retry on next sync"
-              : action === "skip"
-                ? "skipped for this session"
-                : "permanently excluded"
-          }`,
+          failedFileDoneMessage(action, succeeded.length),
           { duration: 4000 },
         );
       }
       if (failed.length > 0) {
         toast.error(
-          `${failed.length} ${failed.length === 1 ? "file" : "files"} could not be ${action === "exclude" ? "excluded" : action === "skip" ? "skipped" : "retried"}`,
+          failedFileErrorTitle(action, failed.length === 1 ? "1 file" : `${failed.length} files`),
         );
       }
       setBulkBusy(false);
@@ -341,7 +353,7 @@ function FileRow({ file, busy, onAction, isLast }: FileRowProps) {
           onClick={() => onAction(file, "exclude")}
           // Title is the only signal that Exclude is irreversible — bulk
           // exclude routes through ConfirmDialog, per-row does not.
-          title="Permanently exclude this file from sync"
+          title="Leave this file out of syncing"
           disabled={busy}
         >
           Exclude

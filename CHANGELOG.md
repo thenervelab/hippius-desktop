@@ -36,6 +36,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Changed
 
+- **Sync problems in plain words, with the next step.** An expired session's banner now has a Sign in again button, the connection banners say "Can’t reach Hippius" or "Hippius is slow to respond" instead of naming a sync server, and the files that couldn't sync say what happens next: "Trying again on the next sync", "Skipped until Hippius restarts" or "Left out of syncing".
 - **The password you choose in "Set up sync" follows the unlock password's rule.** It needs at least 10 characters and a Strong rating on the same strength meter, instead of any 8 characters.
 - **Closing the window keeps Hippius syncing on Windows and Linux.** The close button now hides the window to the tray, as it already did on macOS, so uploads, link alerts and the capture shortcuts keep working. The first time, a notification says Hippius is still running and how to quit. On a Linux desktop that shows no tray icons, closing the window still quits.
 - **Downloads are quieter and end with Show in Finder.** Nothing shows while you pick where to save, cancelling the Save dialog no longer shows an error, and a finished download offers Show in Finder (Show in Explorer on Windows). A folder download shows one progress message that turns into the result.
