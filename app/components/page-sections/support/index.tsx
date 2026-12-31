@@ -31,7 +31,7 @@ import HelpLinks from "./HelpLinks";
 import ConfirmModal from "./SupportConfirmModal";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { DRIVE_ORIGIN } from "@/app/lib/driveOrigin";
-import { ticketsView, TICKET_FILTER_OPTIONS, type TicketFilter } from "./ticketsView";
+import { ticketsToolbar, ticketsView, TICKET_FILTER_OPTIONS, type TicketFilter } from "./ticketsView";
 import { logsNotAttachedDescription } from "./logsNotAttached";
 
 // Single-page tickets fetch — the help-and-support page now lists all
@@ -268,7 +268,12 @@ const Support: React.FC = () => {
 
   // With no ticket yet, the list's own empty state offers the first one.
   const isFiltered = filter !== "all" || debouncedSearchTerm.trim() !== "";
-  const offersNewTicket = (data?.results?.length ?? 0) > 0 || isFiltered || Boolean(error);
+  const toolbar = ticketsToolbar({
+    ticketCount: data?.results?.length ?? 0,
+    isLoading,
+    isError: Boolean(error),
+    isFiltered,
+  });
 
   // Check if user is logged in with mnemonic (access key)
   const isAccessKeyLogin = oauthSession?.provider === "mnemonic";
@@ -289,16 +294,21 @@ const Support: React.FC = () => {
             icon={<MessageSquare />}
             action={
               <>
-                <FolderSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search tickets" />
+                {toolbar.searchAndFilter && (
+                  <FolderSearch value={searchTerm} onChange={setSearchTerm} placeholder="Search tickets" />
+                )}
+                {/* Kept with no ticket: one opened on the web shows up here. */}
                 <PanelRefresh refetching={isRefetching} onClick={handleRefresh} ariaLabel="Refresh tickets" />
-                <SegmentedControl
-                  ariaLabel="Show tickets"
-                  size="compact"
-                  options={TICKET_FILTER_OPTIONS}
-                  value={filter}
-                  onChange={setFilter}
-                />
-                {offersNewTicket && (
+                {toolbar.searchAndFilter && (
+                  <SegmentedControl
+                    ariaLabel="Show tickets"
+                    size="compact"
+                    options={TICKET_FILTER_OPTIONS}
+                    value={filter}
+                    onChange={setFilter}
+                  />
+                )}
+                {toolbar.newTicket && (
                   <Button variant="secondary" size="xs" onClick={handleCreateTicket}>
                     + New ticket
                   </Button>

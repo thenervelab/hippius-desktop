@@ -58,3 +58,21 @@ export function ticketsView(tickets: readonly SupportTicket[], filter: TicketFil
   );
   return [...kept].sort((a, b) => ticketStatusRank(a.status) - ticketStatusRank(b.status));
 }
+
+/**
+ * Which of the list's controls are worth drawing. An account with no ticket
+ * yet gets the list's own empty state, with its "+ New ticket", and nothing
+ * above it to search or filter: there is nothing to find. Once a ticket
+ * exists, or a search or filter is set (so it can be cleared), or the list
+ * could not be read, all of them stay. While the first answer loads the
+ * search and filter stay put, so they do not blink in once tickets arrive.
+ */
+export function ticketsToolbar(state: {
+  ticketCount: number;
+  isLoading: boolean;
+  isError: boolean;
+  isFiltered: boolean;
+}): { searchAndFilter: boolean; newTicket: boolean } {
+  const hasSome = state.ticketCount > 0 || state.isFiltered || state.isError;
+  return { searchAndFilter: hasSome || state.isLoading, newTicket: hasSome };
+}
