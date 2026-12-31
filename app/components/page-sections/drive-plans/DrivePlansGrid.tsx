@@ -19,7 +19,8 @@ import DrivePlanCard, { type DrivePlanAction, type DrivePlanCardProps } from "./
  * jump from one grid to another when the plans arrive.
  */
 export function plansGridColumns(count: number): string {
-  if (count === 5) return "grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 @6xl:grid-cols-5";
+  // Two columns would leave the fifth alone, so five go from one to three.
+  if (count === 5) return "grid-cols-1 @xl:grid-cols-3 @6xl:grid-cols-5";
   if (count === 4) return "grid-cols-1 @lg:grid-cols-2 @4xl:grid-cols-4";
   return "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]";
 }
