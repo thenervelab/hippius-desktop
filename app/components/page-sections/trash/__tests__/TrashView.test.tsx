@@ -6,6 +6,7 @@ import { queryClientAtom } from "jotai-tanstack-query";
 import React from "react";
 import { toast } from "sonner";
 import TrashView from "../TrashView";
+import { nextTrashKey } from "../TrashTable";
 import { dashboardPageHeaderAtom } from "@/components/dashboard-title-wrapper/dashboardAtoms";
 import type { TrashListing, TrashRow } from "@/app/lib/tauri/trash";
 import { TRASH_QUERY_KEY } from "@/app/lib/trash/queryKeys";
@@ -457,6 +458,68 @@ describe("TrashView", () => {
       expect(options.description).toBe("1 item couldn't be deleted. “c.txt” is already gone.");
     });
 
+    it("opens Restore and Delete forever on a right-click, for that row alone when it was not picked", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByText("a.txt"));
+      fireEvent.contextMenu(rowOf("b.txt"), { clientX: 200, clientY: 120 });
+      const menu = await screen.findByRole("menu", { name: "b.txt" });
+      expect(within(menu).getAllByRole("menuitem").map((i) => i.textContent)).toEqual(["Restore", "Delete forever"]);
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "true", "false", "false"]);
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Restore" }));
+      await waitFor(() => expect(commands()).toContain("restore_trash_items"));
+      const send = calls.find(([cmd]) => cmd === "restore_trash_items")!;
+      expect((send[1].items as Array<{ itemId: string }>).map((i) => i.itemId)).toEqual(["b"]);
+    });
+
+    it("acts on the whole selection when the right-clicked row is in it", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.click(await screen.findByText("a.txt"));
+      fireEvent.click(rowOf("c.txt"), { shiftKey: true });
+      fireEvent.contextMenu(rowOf("b.txt"), { clientX: 200, clientY: 120 });
+      const menu = await screen.findByRole("menu", { name: "3 items" });
+      fireEvent.click(within(menu).getByRole("menuitem", { name: "Delete forever" }));
+      expect(await screen.findByText("These 3 items will be deleted. This can't be undone.")).toBeTruthy();
+    });
+
+    it("greys Delete forever in the right-click menu for an item only an owner or manager can delete", async () => {
+      listing.items = four();
+      renderView();
+      fireEvent.contextMenu(await screen.findByText("d.txt"), { clientX: 200, clientY: 120 });
+      const menu = await screen.findByRole("menu", { name: "d.txt" });
+      expect(within(menu).getByRole("menuitem", { name: "Delete forever" }).getAttribute("aria-disabled")).toBe("true");
+    });
+
+    it("moves the selection with the arrow keys, and extends it with Shift", async () => {
+      listing.items = four();
+      renderView();
+      await screen.findByText("a.txt");
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["true", "false", "false", "false"]);
+      fireEvent.keyDown(window, { key: "ArrowDown" });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "true", "false", "false"]);
+      expect(document.activeElement).toBe(rowOf("b.txt"));
+      fireEvent.keyDown(window, { key: "ArrowDown", shiftKey: true });
+      fireEvent.keyDown(window, { key: "ArrowDown", shiftKey: true });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["false", "true", "true", "true"]);
+      fireEvent.keyDown(window, { key: "Home" });
+      expect(["a.txt", "b.txt", "c.txt", "d.txt"].map(isChecked)).toEqual(["true", "false", "false", "false"]);
+      fireEvent.keyDown(window, { key: "ArrowUp" });
+      expect(isChecked("a.txt")).toBe("true");
+    });
+
+    it("leaves the arrow keys to the search field", async () => {
+      listing.items = four();
+      renderView();
+      await screen.findByText("a.txt");
+      const input = document.createElement("input");
+      document.body.appendChild(input);
+      fireEvent.keyDown(input, { key: "ArrowDown" });
+      expect(screen.queryByRole("toolbar", { name: "Selected items" })).toBeNull();
+      input.remove();
+    });
+
     it("does not offer Delete forever for a selection holding an item only an owner or manager can delete", async () => {
       listing.items = four();
       renderView();
@@ -654,5 +717,24 @@ describe("TrashView", () => {
       fireEvent.click(await screen.findByRole("button", { name: "Expand Trip" }));
       expect(await screen.findByText("This folder is empty.")).toBeTruthy();
     });
+  });
+});
+
+describe("nextTrashKey", () => {
+  const order = ["a", "b", "c"];
+  it("steps from the row it is on and stops at the ends", () => {
+    expect(nextTrashKey(order, "a", 1)).toBe("b");
+    expect(nextTrashKey(order, "c", 1)).toBe("c");
+    expect(nextTrashKey(order, "a", -1)).toBe("a");
+  });
+  it("starts at the first row going down and the last going up", () => {
+    expect(nextTrashKey(order, null, 1)).toBe("a");
+    expect(nextTrashKey(order, null, -1)).toBe("c");
+    expect(nextTrashKey(order, "gone", 1)).toBe("a");
+  });
+  it("goes to the ends on Home and End, and nowhere in an empty list", () => {
+    expect(nextTrashKey(order, "b", -Infinity)).toBe("a");
+    expect(nextTrashKey(order, "b", Infinity)).toBe("c");
+    expect(nextTrashKey([], null, 1)).toBeNull();
   });
 });
