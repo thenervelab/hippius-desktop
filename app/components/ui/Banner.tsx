@@ -97,7 +97,7 @@ const Banner = forwardRef<HTMLElement, BannerProps>(function Banner(
           onClick={onDismiss}
           aria-label={dismissLabel}
           className={cn(
-            "flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[#000]/[0.06] dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+            "flex size-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[#000]/[0.06] dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
             styles.text,
           )}
         >

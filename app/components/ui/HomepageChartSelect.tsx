@@ -60,7 +60,7 @@ const HomepageChartSelect: React.FC<HomepageChartSelectProps> = ({
         className={cn(
           disabled && "cursor-not-allowed opacity-50",
           FILTER_CHIP_TRIGGER,
-          "w-fit min-w-[112px] justify-between outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+          "w-fit min-w-[112px] justify-between outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
           className,
         )}
       >

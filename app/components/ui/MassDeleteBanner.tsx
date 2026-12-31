@@ -189,7 +189,7 @@ function BannerStatus({
       role="status"
       aria-live="polite"
       tabIndex={-1}
-      className="outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 rounded"
+      className="outline-none focus-visible:ring-2 focus-visible:ring-drive-accent rounded"
     >
       {hold.refusal && (
         <p className="font-medium">{refusalCopy(hold.refusal)}</p>

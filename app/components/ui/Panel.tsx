@@ -57,7 +57,7 @@ export function PanelRefresh(props: Pick<ComponentProps<typeof RefreshButton>, "
   return (
     <RefreshButton
       {...props}
-      className="size-7 rounded-md border-transparent bg-transparent hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 dark:border-transparent dark:bg-transparent dark:hover:bg-drive-row-active"
+      className="size-7 rounded-md border-transparent bg-transparent hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent dark:border-transparent dark:bg-transparent dark:hover:bg-drive-row-active"
       iconClassName="size-4 opacity-70"
     />
   );

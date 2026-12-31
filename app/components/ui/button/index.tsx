@@ -92,13 +92,16 @@ const SECONDARY =
   "border-drive-border bg-drive-raised text-drive-text shadow-raised-bevel hover:bg-drive-row-active";
 const ACCENT =
   "border-drive-accent bg-drive-accent-soft text-drive-accent-link hover:bg-drive-accent/[0.3]";
-const DESTRUCTIVE_SOLID =
-  "border-drive-danger-fill bg-drive-danger-fill text-drive-on-accent hover:brightness-[0.92]";
+/**
+ * A filled button keeps a 2px gap between itself and its focus ring: a
+ * ring flush against a blue fill is the same blue, so it would not show.
+ */
+const FILLED_FOCUS_GAP = "focus-visible:ring-offset-2 focus-visible:ring-offset-transparent";
+const DESTRUCTIVE_SOLID = `border-drive-danger-fill bg-drive-danger-fill text-drive-on-accent hover:brightness-[0.92] ${FILLED_FOCUS_GAP}`;
 
 /** Colours only: shared with `IconButton`, which brings its own sizes. */
 export const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
-  primary:
-    "border-drive-accent bg-drive-accent text-drive-on-accent hover:brightness-[0.92]",
+  primary: `border-drive-accent bg-drive-accent text-drive-on-accent hover:brightness-[0.92] ${FILLED_FOCUS_GAP}`,
   secondary: SECONDARY,
   // Figma's + New: #fefefe on a #e3e3e3 hairline, no shadow. It stays
   // highlighted while its menu is open.
@@ -141,7 +144,7 @@ export const BUTTON_VARIANT_CLASSES: Record<ButtonVariant, string> = {
  * variant at one size has the same height.
  */
 export const BUTTON_BASE_CLASSES =
-  "font-geist relative inline-flex cursor-pointer select-none items-center justify-center whitespace-nowrap border font-medium transition-[background-color,border-color,color,filter] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
+  "font-geist relative inline-flex cursor-pointer select-none items-center justify-center whitespace-nowrap border font-medium transition-[background-color,border-color,color,filter] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50";
 
 /** The sizes this file brings over from Drive web; the rest are older desktop ones. */
 const DRIVE_SIZES: ReadonlySet<ButtonSize> = new Set([

@@ -170,7 +170,7 @@ export function SegmentedControl<T extends string>({
                 if (!option.disabled) onChange(option.value);
               }}
               className={cn(
-                "relative flex size-[25px] items-center justify-center rounded-[3px] border border-transparent transition-[background-color,border-color,color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed [&_svg]:size-3",
+                "relative flex size-[25px] items-center justify-center rounded-[3px] border border-transparent transition-[background-color,border-color,color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:cursor-not-allowed [&_svg]:size-3",
                 active
                   ? cn(THUMB_CLASS, "text-black-900 dark:text-grey-light-100")
                   : "text-black-900 opacity-50 hover:opacity-100 dark:text-grey-light-100",
@@ -214,7 +214,7 @@ export function SegmentedControl<T extends string>({
                 if (!option.disabled) onChange(option.value);
               }}
               className={cn(
-                "relative flex h-full items-center justify-center whitespace-nowrap rounded-[5px] border border-transparent px-[11px] text-[12px] font-medium leading-[13px] tracking-[-0.24px] transition-[background-color,border-color,color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:cursor-not-allowed",
+                "relative flex h-full items-center justify-center whitespace-nowrap rounded-[5px] border border-transparent px-[11px] text-[12px] font-medium leading-[13px] tracking-[-0.24px] transition-[background-color,border-color,color,box-shadow,opacity] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:cursor-not-allowed",
                 active
                   ? cn(THUMB_CLASS, "text-drive-text")
                   : "text-drive-text-muted hover:text-drive-text",
@@ -278,7 +278,7 @@ export function SegmentedControl<T extends string>({
           title={option.title}
           {...tabProps(index, option.value === value)}
           className={cn(
-            "relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-[3px] px-3 text-[13px] font-medium leading-[14px] tracking-[-0.26px] transition-colors duration-300 min-w-[72px] [&_svg]:size-3",
+            "relative z-10 flex h-7 items-center justify-center gap-1.5 rounded-[3px] px-3 text-[13px] font-medium leading-[14px] tracking-[-0.26px] transition-colors duration-300 min-w-[72px] [&_svg]:size-3 outline-none focus-visible:ring-2 focus-visible:ring-drive-accent",
             fitLabels && "whitespace-nowrap",
             option.value === value
               ? "text-drive-text"

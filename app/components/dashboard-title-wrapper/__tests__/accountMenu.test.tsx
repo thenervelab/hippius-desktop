@@ -72,6 +72,24 @@ afterEach(() => {
   openAppLink.mockClear();
 });
 
+describe("the account row from the keyboard", () => {
+  it("draws the accent ring around the row when Tab reaches it", () => {
+    render(
+      <Provider>
+        <AppThemeProvider>
+          <ProfileCard />
+        </AppThemeProvider>
+      </Provider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Open account menu" });
+    // The ring is on the row's pill, not the browser's clipped outline.
+    expect(trigger.className).toContain("outline-none");
+    const pill = trigger.querySelector("span[aria-hidden]");
+    expect(pill?.className).toContain("group-focus-visible:ring-2");
+    expect(pill?.className).toContain("group-focus-visible:ring-drive-accent");
+  });
+});
+
 describe("the account menu, as the Drive web app has it", () => {
   // Who, Theme, Settings, the other place your Drive opens, then Sign out.
   // Check for updates and the beta lane are app settings: Settings, Updates.

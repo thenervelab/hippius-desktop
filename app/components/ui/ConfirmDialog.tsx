@@ -98,7 +98,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
               <Dialog.Close
                 aria-label="Close"
                 disabled={busy}
-                className="-my-1 -mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-drive-text transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40 disabled:opacity-50"
+                className="-my-1 -mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-drive-text transition-colors hover:bg-drive-row-active focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent disabled:opacity-50"
               >
                 <X className="size-5" strokeWidth={1.5} />
               </Dialog.Close>

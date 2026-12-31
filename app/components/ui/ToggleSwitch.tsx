@@ -52,7 +52,7 @@ export default function ToggleSwitch({
       }}
       className={cn(
         "touch-hit relative inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md px-[3px] outline-none",
-        "focus-visible:ring-2 focus-visible:ring-drive-accent/40",
+        "focus-visible:ring-2 focus-visible:ring-drive-accent",
         disabled && "cursor-not-allowed opacity-50",
         className,
       )}

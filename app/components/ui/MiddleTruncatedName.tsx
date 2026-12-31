@@ -108,7 +108,7 @@ function middleTruncate(
 /* ------------------------------------------------------------------ */
 
 const NAME_CONTROL_CLASS =
-  "cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent/40";
+  "cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-drive-accent";
 
 const MiddleTruncatedName: FC<MiddleTruncatedNameProps> = ({
   name,
