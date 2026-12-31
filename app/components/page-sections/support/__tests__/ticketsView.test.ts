@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { SupportTicket } from "@/app/lib/hooks/useSupportTickets";
-import { isSolvedTicket, ticketUpdatedAt, ticketsView } from "../ticketsView";
+import { isSolvedTicket, ticketUpdatedAt, ticketsToolbar, ticketsView } from "../ticketsView";
 
 const ticket = (id: number, status: string, updated_at = "") =>
   ({ id, status, subject: `#${id}`, created_at: "2026-01-01T00:00:00Z", updated_at }) as SupportTicket;
@@ -29,5 +29,30 @@ describe("ticketsView", () => {
   it("dates a ticket by its last update, else by when it was opened", () => {
     expect(ticketUpdatedAt(ticket(1, "open", "2026-02-01T00:00:00Z"))).toBe("2026-02-01T00:00:00Z");
     expect(ticketUpdatedAt(ticket(1, "open"))).toBe("2026-01-01T00:00:00Z");
+  });
+});
+
+describe("ticketsToolbar", () => {
+  const base = { ticketCount: 0, isLoading: false, isError: false, isFiltered: false };
+
+  it("draws no search, filter or second New ticket over an account with no ticket", () => {
+    // The empty list offers the first ticket itself.
+    expect(ticketsToolbar(base)).toEqual({ searchAndFilter: false, newTicket: false });
+  });
+
+  it("draws them all once there is a ticket", () => {
+    expect(ticketsToolbar({ ...base, ticketCount: 1 })).toEqual({ searchAndFilter: true, newTicket: true });
+  });
+
+  it("keeps them while a search or filter finds nothing, so it can be cleared", () => {
+    expect(ticketsToolbar({ ...base, isFiltered: true })).toEqual({ searchAndFilter: true, newTicket: true });
+  });
+
+  it("keeps them when the list could not be read, where no empty state offers a ticket", () => {
+    expect(ticketsToolbar({ ...base, isError: true })).toEqual({ searchAndFilter: true, newTicket: true });
+  });
+
+  it("keeps search and filter in place while the first answer loads", () => {
+    expect(ticketsToolbar({ ...base, isLoading: true })).toEqual({ searchAndFilter: true, newTicket: false });
   });
 });
