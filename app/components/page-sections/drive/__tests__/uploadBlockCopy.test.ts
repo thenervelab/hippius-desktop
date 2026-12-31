@@ -1,31 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import { NO_PLAN_RETENTION_DAYS } from "../service-status/driveStatusBannerState";
 import {
   blockedUploadInteraction,
   getUploadBlockDialogCopy,
 } from "../uploadBlockCopy";
 
 describe("getUploadBlockDialogCopy", () => {
-  it("matches the no-plan banner: 30-day deletion, Subscribe", () => {
+  it("matches the no-plan banner: read-only after 90 days, nothing deleted, Subscribe", () => {
     const copy = getUploadBlockDialogCopy("no-plan");
     expect(copy.title).toBe("You don't have a subscription plan");
-    expect(copy.description).toContain(`${NO_PLAN_RETENTION_DAYS} days`);
-    expect(copy.description).toContain("permanently deleted");
-    expect(copy.description).toContain("nothing new can be uploaded");
+    expect(copy.description).toBe(
+      "Your account has no storage, so nothing new can be uploaded until you subscribe. After 90 days without a plan, your drive becomes read-only. Your files are not deleted.",
+    );
+    expect(copy.description).not.toMatch(/permanently deleted/);
     expect(copy.primaryLabel).toBe("Subscribe");
     expect(copy.description).not.toMatch(/—/);
     expect(copy.description).not.toMatch(/\bstay available\b/);
   });
 
-  it("matches the free over-quota banner: 30 days, then deleted, Upgrade", () => {
+  it("matches the free over-quota banner: read-only after 14 days, nothing deleted, Upgrade", () => {
     const copy = getUploadBlockDialogCopy("over-capacity", "free", true);
     expect(copy.title).toBe("You're over your free storage");
     expect(copy.description).toBe(
-      `Uploads are paused. You have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free 10 GB are deleted.`,
+      "Uploads are paused. 14 days after your plan ends, your drive becomes read-only until you free up space or pick a plan. Your files are not deleted.",
     );
     expect(copy.primaryLabel).toBe("Upgrade");
-    expect(copy.description).not.toMatch(/—|stay available/);
+    expect(copy.description).not.toMatch(/\u2014|\u2013|stay available|are deleted/);
   });
 
   // Exactly full is not over: nothing is on the clock.

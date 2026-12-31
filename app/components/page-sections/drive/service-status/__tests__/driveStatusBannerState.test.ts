@@ -3,7 +3,8 @@ import {
   getDriveStatusBanner,
   getNoStoragePlanBanner,
   getOverQuotaBanner,
-  NO_PLAN_RETENTION_DAYS,
+  NO_PLAN_READ_ONLY_DAYS,
+  PLAN_ENDED_READ_ONLY_DAYS,
 } from "../driveStatusBannerState";
 import { BILLING_ROUTE } from "@/app/lib/routes";
 
@@ -32,25 +33,25 @@ describe("getDriveStatusBanner", () => {
     expect(banner?.dismissKey).toBeTruthy();
   });
 
-  // A cancelled plan says what happens to files over the free storage, with
-  // the day when it is known, or where the account stands once it is on
-  // Free and within it. Never "still here" with no deadline.
-  it("says the deadline for a cancelled plan, or that the account is on Free", () => {
-    const unknown = getDriveStatusBanner({ state: "canceled" }, undefined, null, "Jan 30, 2027");
-    expect(unknown?.description).toBe(
-      "You have until Jan 30, 2027 to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+  // A cancelled plan says what happens to an account over the free storage,
+  // with the day when it is known, or where the account stands once it is
+  // on Free and within it. Never that files are deleted.
+  it("says when the drive becomes read-only for a cancelled plan, or that the account is on Free", () => {
+    const known = getDriveStatusBanner({ state: "canceled" }, undefined, null, { on: "Jan 30, 2027", started: false });
+    expect(known?.description).toBe(
+      "If you're over the free 10 GB, uploads are paused. From Jan 30, 2027 your drive is read-only until you free up space or pick a plan. Your files are not deleted.",
     );
-    expect(getDriveStatusBanner({ state: "canceled" })?.description).toMatch(
-      new RegExp(`You have ${NO_PLAN_RETENTION_DAYS} days`),
+    expect(getDriveStatusBanner({ state: "canceled" })?.description).toBe(
+      `If you're over the free 10 GB, uploads are paused. ${PLAN_ENDED_READ_ONLY_DAYS} days after your plan ends, your drive becomes read-only until you free up space or pick a plan. Your files are not deleted.`,
     );
     expect(getDriveStatusBanner({ state: "canceled" }, "free")?.description).toBe(
       "You're on the free 10 GB now. Pick a plan whenever you need more storage.",
     );
     expect(getDriveStatusBanner({ state: "canceled", managedBy: "app_store" }, undefined)?.description).toMatch(
-      /subscribe again in the App Store\. After that, files over the free 10 GB are deleted\./,
+      /until you free up space or subscribe again in the App Store\. Your files are not deleted\./,
     );
     for (const capacity of [undefined, "free"] as const) {
-      expect(getDriveStatusBanner({ state: "canceled" }, capacity)?.description).not.toMatch(/still here|grace/i);
+      expect(getDriveStatusBanner({ state: "canceled" }, capacity)?.description).not.toMatch(/still here|grace|are deleted/i);
     }
   });
 
@@ -125,19 +126,30 @@ describe("an account with no storage plan at all", () => {
     expect(banner?.description).toMatch(/upload/i);
   });
 
-  // The half with a deadline: files already uploaded go away, and the
-  // user has to be told before they do.
-  it("says stored files are deleted, and by when", () => {
-    expect(banner?.description).toMatch(/permanently deleted/i);
-    expect(banner?.description).toContain(`${NO_PLAN_RETENTION_DAYS} days`);
+  // The half with a deadline: the drive becomes read-only, and nothing
+  // is deleted.
+  it("says when the drive becomes read-only, and that files are not deleted", () => {
+    expect(banner?.description).toBe(
+      "Your account has no storage, so nothing new can be uploaded until you subscribe. After 90 days without a plan, your drive becomes read-only. Your files are not deleted.",
+    );
+    expect(banner?.description).not.toMatch(/permanently deleted/i);
+  });
+
+  it("names the day when it is known, and says so once it has come", () => {
+    expect(getNoStoragePlanBanner("none", { on: "Apr 1, 2027", started: false })?.description).toBe(
+      "Your account has no storage, so nothing new can be uploaded until you subscribe. From Apr 1, 2027 your drive is read-only. Your files are not deleted.",
+    );
+    expect(getNoStoragePlanBanner("none", { on: "Apr 1, 2027", started: true })?.description).toBe(
+      "Your account has no storage. Your drive is read-only until you subscribe. Your files are not deleted.",
+    );
   });
 
   // The window is a server behaviour the app cannot read, so it is
   // carried in ONE constant. A second copy typed into the copy is how
   // the banner comes to promise a date the server does not keep.
-  it("quotes the retention window from the constant, not a literal", () => {
+  it("quotes the read-only window from the constant, not a literal", () => {
     const digits = banner?.description.match(/\b\d+\b/g) ?? [];
-    expect(digits).toEqual([String(NO_PLAN_RETENTION_DAYS)]);
+    expect(digits).toEqual([String(NO_PLAN_READ_ONLY_DAYS)]);
   });
 
   it("offers the plans", () => {
@@ -192,8 +204,8 @@ describe("an account past its free or plan allowance", () => {
   const over = "2.56 GB over your plan";
 
   // A paid plan ended over the free storage: every app says the same
-  // thing, 30 days to act, then files over the free 10 GB are deleted.
-  it("uses danger tone and says the 30 days, then what is deleted", () => {
+  // thing, uploads pause, then the drive is read-only, nothing deleted.
+  it("uses danger tone and says when the drive becomes read-only", () => {
     const free = getOverQuotaBanner({
       capacitySource: "free",
       overDisplay: over,
@@ -202,19 +214,31 @@ describe("an account past its free or plan allowance", () => {
     expect(free?.tone).toBe("danger");
     expect(free?.title).toMatch(/over your free storage/i);
     expect(free?.description).toBe(
-      `Uploads are paused. You have ${NO_PLAN_RETENTION_DAYS} days to download files or pick a plan. After that, files over the free 10 GB are deleted.`,
+      `Uploads are paused. ${PLAN_ENDED_READ_ONLY_DAYS} days after your plan ends, your drive becomes read-only until you free up space or pick a plan. Your files are not deleted.`,
     );
-    expect(free?.description).not.toMatch(/stay available|grace/i);
+    expect(free?.description).not.toMatch(/stay available|grace|are deleted/i);
     expect(free?.action?.href).toBe(BILLING_ROUTE);
   });
 
   it("names the day when it is known", () => {
-    const free = getOverQuotaBanner({ capacitySource: "free", overDisplay: over, deadline: "Jan 30, 2027" });
+    const readOnly = { on: "Jan 30, 2027", started: false };
+    const free = getOverQuotaBanner({ capacitySource: "free", overDisplay: over, readOnly });
     expect(free?.description).toBe(
-      "Uploads are paused. You have until Jan 30, 2027 to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+      "Uploads are paused. From Jan 30, 2027 your drive is read-only until you free up space or pick a plan. Your files are not deleted.",
     );
-    expect(getDriveStatusBanner({ state: "canceled" }, "free", over, "Jan 30, 2027")?.description).toContain(
-      "until Jan 30, 2027",
+    expect(getDriveStatusBanner({ state: "canceled" }, "free", over, readOnly)?.description).toContain(
+      "From Jan 30, 2027",
+    );
+  });
+
+  it("says the drive is read-only once the day has come", () => {
+    const free = getOverQuotaBanner({
+      capacitySource: "free",
+      overDisplay: over,
+      readOnly: { on: "Jan 30, 2027", started: true },
+    });
+    expect(free?.description).toBe(
+      "Your drive is read-only until you free up space or pick a plan. Your files are not deleted.",
     );
   });
 

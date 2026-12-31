@@ -4,7 +4,7 @@ import React from "react";
 
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { useDriveSubscription } from "@/app/lib/hooks/api/useDriveSubscription";
-import { filesDeletedOn } from "@/app/components/page-sections/drive/service-status/filesDeletedOn";
+import { readOnlyDate } from "@/app/components/page-sections/drive/service-status/readOnlyDate";
 import { StatusBanner } from "@/app/components/page-sections/drive/service-status/DriveStatusBanner";
 import { getOverQuotaBanner } from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
 
@@ -12,8 +12,8 @@ import { getOverQuotaBanner } from "@/app/components/page-sections/drive/service
  * Red danger bar above the Overview storage card when usage exceeds the
  * free allowance or a paid plan (typically after a downgrade).
  *
- * Uploads pause; over the free storage the plan-ended clock runs and the
- * banner names its day when known. Same danger treatment as no-plan, a hard
+ * Uploads pause; over the free storage the drive goes read-only after the
+ * window and the banner names the day when known. Same danger treatment as no-plan, a hard
  * upload block, not a soft billing warn. Distinct from
  * {@link NoStoragePlanBanner}, which is the access-key "no plan" path.
  * Renders nothing when the account is within capacity.
@@ -27,7 +27,7 @@ const OverQuotaBanner: React.FC<{ className?: string }> = ({ className }) => {
       banner={getOverQuotaBanner({
         capacitySource: overview?.source,
         overDisplay: overview?.overDisplay,
-        deadline: filesDeletedOn(subscription),
+        readOnly: readOnlyDate(subscription, overview?.source),
       })}
       className={className}
     />

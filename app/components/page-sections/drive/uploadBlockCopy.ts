@@ -1,6 +1,6 @@
 import type { CapacitySource } from "@/app/lib/hooks/api/useStorageOverview";
 import {
-  NO_PLAN_RETENTION_DAYS,
+  noPlanLine,
   planEndedLine,
 } from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
 
@@ -16,8 +16,8 @@ export type UploadBlockDialogCopy = {
  * Dialog body for a blocked upload / sync / drop.
  *
  * Must match the Overview and Drive banners so one account is not told two
- * stories. No-plan and over the free storage carry the 30-day deletion
- * clock; a full free storage, or a paid plan over its storage, does not.
+ * stories. No-plan and over the free storage say when the drive becomes
+ * read-only; a full free storage, or a paid plan over its storage, does not.
  * `over` is whether the account is past its storage (Rust's `overDisplay`),
  * not just full. No em dashes in these strings (product copy rule).
  */
@@ -29,7 +29,7 @@ export function getUploadBlockDialogCopy(
   if (reason === "no-plan") {
     return {
       title: "You don't have a subscription plan",
-      description: `Your account has no storage. Files you have already uploaded are permanently deleted after ${NO_PLAN_RETENTION_DAYS} days without a plan, and nothing new can be uploaded until you subscribe.`,
+      description: noPlanLine(),
       primaryLabel: "Subscribe",
     };
   }
@@ -38,7 +38,7 @@ export function getUploadBlockDialogCopy(
     return over
       ? {
           title: "You're over your free storage",
-          description: `Uploads are paused. ${planEndedLine()}`,
+          description: planEndedLine(),
           primaryLabel: "Upgrade",
         }
       : {

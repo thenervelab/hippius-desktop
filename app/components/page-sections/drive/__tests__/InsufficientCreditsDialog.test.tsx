@@ -82,7 +82,8 @@ describe("InsufficientCreditsDialog", () => {
     expect(
       screen.getByText("You don't have a subscription plan"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/permanently deleted after/i)).toBeInTheDocument();
+    expect(screen.getByText(/After 90 days without a plan, your drive becomes read-only/i)).toBeInTheDocument();
+    expect(screen.queryByText(/permanently deleted/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /subscribe/i }));
     expect(push).toHaveBeenCalledWith(BILLING_ROUTE);
   });
@@ -103,14 +104,14 @@ describe("InsufficientCreditsDialog", () => {
     expect(screen.queryByText(/new share links are paused/i)).not.toBeInTheDocument();
   });
 
-  // Past the free storage after a plan ended: the dialog carries the
-  // plan-ended clock, as the banners do.
-  it("says the 30 days to an account over its free storage", () => {
+  // Past the free storage after a plan ended: the dialog says when the
+  // drive becomes read-only, as the banners do.
+  it("says the read-only window to an account over its free storage", () => {
     mockOverview = { source: "free", overDisplay: "2.00 GB over" };
     renderWithReason("file-upload");
 
     expect(screen.getByText("You're over your free storage")).toBeInTheDocument();
-    expect(screen.getByText(/You have 30 days to download files or pick a plan/)).toBeInTheDocument();
+    expect(screen.getByText(/14 days after your plan ends, your drive becomes read-only/)).toBeInTheDocument();
   });
 
   it("keeps VM creation on the credits route", () => {

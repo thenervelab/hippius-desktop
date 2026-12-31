@@ -54,15 +54,15 @@ describe("FilesNoEntriesFound", () => {
     expect(screen.queryByRole("button", { name: "Upload folder" })).not.toBeInTheDocument();
   });
 
-  // A paid plan ended over the free storage: the 30 days, then what is
-  // deleted, as the banners say it. A full paid plan keeps its own words.
-  it("says the plan-ended clock when over the free storage", () => {
+  // A paid plan ended over the free storage: when the drive becomes
+  // read-only, as the banners say it. A full paid plan keeps its own words.
+  it("says when the drive becomes read-only when over the free storage", () => {
     overview.data = { source: "free", overDisplay: "2 GB over" };
     const { rerender } = render(<FilesNoEntriesFound isStorageFull />);
     expect(screen.getByText("You're over your free storage")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Uploads are paused. You have 30 days to download files or pick a plan. After that, files over the free 10 GB are deleted.",
+        "Uploads are paused. 14 days after your plan ends, your drive becomes read-only until you free up space or pick a plan. Your files are not deleted.",
       ),
     ).toBeInTheDocument();
 

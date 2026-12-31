@@ -4,7 +4,7 @@ import React from "react";
 
 import { useStorageOverview } from "@/app/lib/hooks/api/useStorageOverview";
 import { useDriveSubscription } from "@/app/lib/hooks/api/useDriveSubscription";
-import { filesDeletedOn } from "@/app/components/page-sections/drive/service-status/filesDeletedOn";
+import { readOnlyDate } from "@/app/components/page-sections/drive/service-status/readOnlyDate";
 import { StatusBanner } from "@/app/components/page-sections/drive/service-status/DriveStatusBanner";
 import { getNoStoragePlanBanner } from "@/app/components/page-sections/drive/service-status/driveStatusBannerState";
 
@@ -33,12 +33,12 @@ const NoStoragePlanBanner: React.FC<{ className?: string }> = ({
   // The capacity decision is Rust's (`get_storage_overview.source`); this
   // component must never re-derive it from the auth type or the plan.
   const { data: overview } = useStorageOverview();
-  // The server's deletion day, when it has set one.
+  // The day the drive becomes read-only, once the plan has ended.
   const { data: subscription } = useDriveSubscription();
 
   return (
     <StatusBanner
-      banner={getNoStoragePlanBanner(overview?.source, filesDeletedOn(subscription))}
+      banner={getNoStoragePlanBanner(overview?.source, readOnlyDate(subscription, overview?.source))}
       className={className}
     />
   );

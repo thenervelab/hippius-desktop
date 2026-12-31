@@ -680,6 +680,7 @@ const DrivePlansSection: FC<{
         open={confirmCancel}
         planName={currentPlan ? drivePlanLabel(currentPlan) : (subscription?.plan_name ?? "this plan")}
         endsOn={backendBilled ? formatBillingDate(subscription?.period_end) : null}
+        periodEnd={backendBilled ? (subscription?.period_end ?? null) : null}
         // An unentitled account has no free tier to fall back to, so
         // cancelling leaves it with no storage at all: promising the Free
         // plan there would be the one sentence that matters being wrong.

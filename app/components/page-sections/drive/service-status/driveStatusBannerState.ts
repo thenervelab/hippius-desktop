@@ -25,66 +25,102 @@ export interface DriveStatusBanner {
 }
 
 /**
- * How long files survive on an account with no plan.
+ * Days from the end of a paid plan until an account still over the free
+ * storage becomes read-only (it can still open and download its files, and
+ * nothing is deleted). An account with no free storage at all (an access
+ * key) gets {@link NO_PLAN_READ_ONLY_DAYS} instead.
  *
- * A claim about SERVER behaviour that this app cannot verify — nothing
- * in the API reports a retention window, so the number is carried here
- * on product's word. Named rather than inlined for exactly that reason:
- * if the server's window changes, this is the one line to change, and
- * anything that quotes a different number is wrong by construction.
+ * A claim about SERVER behaviour that this app cannot verify: nothing in
+ * the API reports the window, so the number is carried here on product's
+ * word. Named rather than inlined for exactly that reason: if the server's
+ * window changes, this is the one line to change.
  */
-export const NO_PLAN_RETENTION_DAYS = 30;
+export const PLAN_ENDED_READ_ONLY_DAYS = 14;
+
+/** The same window for an account with no free storage (an access key). */
+export const NO_PLAN_READ_ONLY_DAYS = 90;
 
 /**
  * The free storage an account falls back to when a paid plan ends, as the
  * app words it everywhere else ("Free 10 GB to start"). Carried on product's
- * word, like the retention window: the plan-ended line below states both.
+ * word, like the read-only window: the plan-ended line below states both.
  */
 export const FREE_STORAGE_LABEL = "10 GB";
 
+/** Said after every read-only line: the one thing people fear, answered. */
+const FILES_KEPT = "Your files are not deleted.";
+
 /**
- * What happens to an account whose paid plan ended while it holds more than
- * the free storage, worded once for every surface: the window to act, then
- * what is deleted. `deadline` is the day the window closes when it is known
- * (a formatted date, see `filesDeletedOn`), else the window is said in days.
- * `where` names the store that manages the plan when it is not this app.
+ * When a drive becomes read-only after its plan ended: `on` is the day as
+ * a short date, `started` whether that day has come. See `readOnlyDate`.
  */
-export function planEndedLine(deadline?: string | null, where?: string | null): string {
-  const window = deadline ? `You have until ${deadline}` : `You have ${NO_PLAN_RETENTION_DAYS} days`;
-  const act = where ? `subscribe again in ${where}` : "pick a plan";
-  return `${window} to download files or ${act}. After that, files over the free ${FREE_STORAGE_LABEL} are deleted.`;
+export interface ReadOnlyFrom {
+  on: string;
+  started: boolean;
 }
 
 /**
- * The banner for an account with no storage capacity at all — an access
+ * What happens to an account whose paid plan ended while it holds more than
+ * the free storage, worded once for every surface: uploads pause, then the
+ * drive is read-only until there is room or a plan, and nothing is deleted.
+ * `readOnly` names the day when it is known, else the window is said in
+ * days. `where` names the store that manages the plan when it is not this
+ * app.
+ */
+export function planEndedLine(readOnly?: ReadOnlyFrom | null, where?: string | null): string {
+  const until = `until you free up space or ${where ? `subscribe again in ${where}` : "pick a plan"}`;
+  if (readOnly?.started) return `Your drive is read-only ${until}. ${FILES_KEPT}`;
+  const when = readOnly
+    ? `From ${readOnly.on} your drive is read-only`
+    : `${PLAN_ENDED_READ_ONLY_DAYS} days after your plan ends, your drive becomes read-only`;
+  return `Uploads are paused. ${when} ${until}. ${FILES_KEPT}`;
+}
+
+/** `line` said only of an account over the free storage, for a banner that cannot tell yet. */
+function ifOverFree(line: string): string {
+  return `If you're over the free ${FREE_STORAGE_LABEL}, ${line.charAt(0).toLowerCase()}${line.slice(1)}`;
+}
+
+/**
+ * The same for an account with no storage at all (an access key with no
+ * plan): nothing can be uploaded, then the drive is read-only until it
+ * subscribes, and nothing is deleted.
+ */
+export function noPlanLine(readOnly?: ReadOnlyFrom | null): string {
+  if (readOnly?.started) {
+    return `Your account has no storage. Your drive is read-only until you subscribe. ${FILES_KEPT}`;
+  }
+  const when = readOnly
+    ? `From ${readOnly.on} your drive is read-only.`
+    : `After ${NO_PLAN_READ_ONLY_DAYS} days without a plan, your drive becomes read-only.`;
+  return `Your account has no storage, so nothing new can be uploaded until you subscribe. ${when} ${FILES_KEPT}`;
+}
+
+/**
+ * The banner for an account with no storage capacity at all: an access
  * key that is not entitled to the included allowance and has not
  * subscribed.
  *
  * Lives here, and is the ONLY wording of this state, because two
  * surfaces draw it: the Drive page and the Overview page's card row.
  * Split copies drift, and this is the one message that has to be
- * unambiguous — the account is both blocked from uploading and on a
- * clock to lose what it already has.
- *
- * Both halves are said, in that order: the files already stored are
- * deleted, and nothing new can go up. The deletion leads because it is
- * the half with a deadline and the half the user cannot undo.
+ * unambiguous: the account is blocked from uploading, and its drive goes
+ * read-only after the window in {@link noPlanLine}.
  */
 export function getNoStoragePlanBanner(
   capacitySource?: "subscription" | "free" | "none",
-  deadline?: string | null,
+  readOnly?: ReadOnlyFrom | null,
 ): DriveStatusBanner | null {
   if (capacitySource !== "none") return null;
-  const when = deadline ? `on ${deadline}` : `after ${NO_PLAN_RETENTION_DAYS} days without a plan`;
   return {
     tone: "danger",
     title: "You don't have a subscription plan",
-    description: `Your account has no storage. Files you have already uploaded are permanently deleted ${when}, and nothing new can be uploaded until you subscribe.`,
+    description: noPlanLine(readOnly),
     action: { label: "See storage plans", href: BILLING_ROUTE },
     // No dismiss key: subscribing is the only thing that resolves it, and
-    // dismissing does not stop the deletion — putting it away would hide
-    // the one warning the user cannot afford to miss. The reverse of the
-    // cancelled-plan notice, where cancelling was the user's own act.
+    // putting it away would hide the one warning the user cannot afford
+    // to miss. The reverse of the cancelled-plan notice, where cancelling
+    // was the user's own act.
   };
 }
 
@@ -92,8 +128,8 @@ export function getNoStoragePlanBanner(
  * Banner when stored bytes exceed the plan or free allowance.
  *
  * Over the free storage (a paid plan ended): uploads are paused and the
- * plan-ended clock runs, so it says {@link planEndedLine}, with the day
- * when `deadline` is known. Over a paid plan (a move to a smaller one):
+ * drive goes read-only after the window, so it says {@link planEndedLine},
+ * with the day when `readOnly` is known. Over a paid plan (a move to a smaller one):
  * uploads are paused until the account upgrades or frees space. Distinct
  * from {@link getNoStoragePlanBanner}, the access-key "no plan at all" path.
  *
@@ -104,10 +140,10 @@ export function getNoStoragePlanBanner(
 export function getOverQuotaBanner(input: {
   capacitySource?: "subscription" | "free" | "none";
   overDisplay?: string | null;
-  /** The day files over the free storage are deleted, when known. */
-  deadline?: string | null;
+  /** The day the drive becomes read-only, when known. */
+  readOnly?: ReadOnlyFrom | null;
 }): DriveStatusBanner | null {
-  const { capacitySource, overDisplay, deadline } = input;
+  const { capacitySource, overDisplay, readOnly } = input;
   if (!overDisplay) return null;
   if (capacitySource !== "free" && capacitySource !== "subscription") {
     return null;
@@ -119,7 +155,7 @@ export function getOverQuotaBanner(input: {
     return {
       tone: "danger",
       title: "You're over your free storage",
-      description: `Uploads are paused. ${planEndedLine(deadline)}`,
+      description: planEndedLine(readOnly),
       action: { label: "Upgrade", href: BILLING_ROUTE },
     };
   }
@@ -147,21 +183,21 @@ export function getDriveStatusBanner(
   status: DriveServiceStatus | undefined,
   capacitySource?: "subscription" | "free" | "none",
   overDisplay?: string | null,
-  /** The day files are deleted after the plan ended, when known (`filesDeletedOn`). */
-  deadline?: string | null,
+  /** The day the drive becomes read-only after the plan ended, when known (`readOnlyDate`). */
+  readOnly?: ReadOnlyFrom | null,
 ): DriveStatusBanner | null {
   // Checked FIRST, and it outranks anything the services endpoint says:
   // an account with no capacity at all cannot use Drive at all, where a
   // bad billing state still leaves it readable.
-  const noPlan = getNoStoragePlanBanner(capacitySource, deadline);
+  const noPlan = getNoStoragePlanBanner(capacitySource, readOnly);
   if (noPlan) return noPlan;
 
   // Past capacity (free overage or post-downgrade) outranks billing
   // notices: uploads are already paused, and the user needs that fact
   // before a cancelled-plan note that still implies they can upload.
   // Over the free storage this is also the cancelled plan's own notice,
-  // with its deadline.
-  const overQuota = getOverQuotaBanner({ capacitySource, overDisplay, deadline });
+  // with its read-only day.
+  const overQuota = getOverQuotaBanner({ capacitySource, overDisplay, readOnly });
   if (overQuota) return overQuota;
 
   const state = status?.state;
@@ -205,13 +241,12 @@ export function getDriveStatusBanner(
   // "canceled" for the old plan after a new one is bought (or until a plan
   // set to end runs out), and telling someone who is subscribed that their
   // plan is cancelled is wrong. An account left with no storage at all got
-  // the no-plan banner above, with its deletion deadline. Drive web does
-  // the same.
+  // the no-plan banner above. Drive web does the same.
   //
   // On Free and within it (over it is the banner above), nothing is at
   // risk, so it says where the account stands. Otherwise (the storage read
-  // is not in yet) it says what happens to files over the free storage,
-  // with the day when it is known.
+  // is not in yet) it says what happens to an account over the free
+  // storage, with the day when it is known.
   if (state === "canceled" && capacitySource !== "subscription") {
     const pick = elsewhere ? `Subscribe again in ${elsewhere}` : "Pick a plan";
     return {
@@ -220,7 +255,7 @@ export function getDriveStatusBanner(
       description:
         capacitySource === "free"
           ? `You're on the free ${FREE_STORAGE_LABEL} now. ${pick} whenever you need more storage.`
-          : planEndedLine(deadline, elsewhere),
+          : ifOverFree(planEndedLine(readOnly, elsewhere)),
       ...(elsewhere ? {} : { action: plansAction }),
       // Cancelling is deliberate, so this one can be put away.
       dismissKey: "hippius:service-status:drive-canceled",
