@@ -23,19 +23,30 @@ const CHANNEL_OPTIONS: ReadonlyArray<{ value: ReleaseChannel; label: string }> =
     { value: "beta", label: channelLabel("beta") },
   ];
 
-/** The line under the choice: what the channels are, or why it cannot change. */
-function channelLine(status: ChannelStatus | null): string {
+/**
+ * The line under the choice: what the channels are, or why it cannot change.
+ *
+ * Rust's `targetVersion` is what the OTHER channel publishes: the latest beta
+ * on a stable build, the latest stable version on a beta build. So the line
+ * names which one it is, instead of saying "Currently publishing" a stable
+ * version under a sentence about beta.
+ */
+export function channelLine(status: ChannelStatus | null): string {
   if (!status) return "Choose which builds this computer receives.";
   if (status.blockedReason) return status.blockedReason;
   if (status.current === "staging") {
     return "This is an internal build. It does not update automatically. Install a new one by hand.";
   }
-  if (status.targetVersion) {
-    return `The beta channel gets new features first, before they are fully stabilized. Currently publishing ${status.targetVersion}.`;
-  }
+  const onBeta = status.current === "beta";
+  const lead = onBeta
+    ? "You get new features first, before they are fully stabilized."
+    : "Beta gets new features first, before they are fully stabilized.";
   // Rust leaves the version empty rather than erroring when the manifest
   // cannot be read, so say that plainly instead of hiding the control.
-  return "The beta channel gets new features first, before they are fully stabilized.";
+  if (!status.targetVersion) return lead;
+  return onBeta
+    ? `${lead} The latest stable version is ${status.targetVersion}.`
+    : `${lead} The latest beta is ${status.targetVersion}.`;
 }
 
 /**

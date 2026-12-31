@@ -19,7 +19,8 @@ vi.mock("@tauri-apps/api/core", () => ({
   ),
 }));
 
-import ReleaseChannelSettings from "../ReleaseChannelSettings";
+import ReleaseChannelSettings, { channelLine } from "../ReleaseChannelSettings";
+import type { ChannelStatus } from "@/lib/tauri/updates";
 import { updateDialogOpenAtom, updateStore } from "@/app/components/updater/updateStore";
 
 beforeEach(() => {
@@ -40,5 +41,34 @@ describe("Settings, Updates", () => {
     render(<ReleaseChannelSettings />);
     await waitFor(() => expect(screen.queryByRole("button", { name: "Check for updates" })).toBeNull());
     expect(screen.getByText(/internal build/)).toBeInTheDocument();
+  });
+});
+
+describe("the release channel line", () => {
+  const status = (current: "production" | "beta", targetVersion: string | null): ChannelStatus =>
+    ({
+      current,
+      target: current === "beta" ? "production" : "beta",
+      targetVersion,
+      blockedReason: null,
+      installInPlace: true,
+      releasePageUrl: "",
+      manualInstallHint: "",
+    }) as ChannelStatus;
+
+  it("names the latest beta on a stable build", () => {
+    expect(channelLine(status("production", "0.7.1-beta.4"))).toBe(
+      "Beta gets new features first, before they are fully stabilized. The latest beta is 0.7.1-beta.4.",
+    );
+  });
+
+  it("names the latest stable version on a beta build, never calling it beta", () => {
+    expect(channelLine(status("beta", "0.7.0"))).toBe(
+      "You get new features first, before they are fully stabilized. The latest stable version is 0.7.0.",
+    );
+  });
+
+  it("names no version when the other channel could not be read", () => {
+    expect(channelLine(status("beta", null))).toBe("You get new features first, before they are fully stabilized.");
   });
 });
