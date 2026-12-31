@@ -47,15 +47,19 @@ export function RemoveFolderDialog({
       description={
         leave
           ? "You lose access to this shared drive and it stops syncing. Files already on this computer stay."
-          : "Its files stay on this computer, but are no longer kept up to date."
+          : "It stays in My Drive and on this computer. Changes are no longer copied between them."
       }
       footer={
         <>
           <Button variant="secondary" size="xs" onClick={handleClose} disabled={isRemoving}>
             Cancel
           </Button>
+          {/* Red only for leaving a shared drive, which ends access. Stopping
+              sync deletes nothing on either side (`remove_drive` drops this
+              computer's sync of the drive; the drive stays on the server), so
+              it takes the plain primary button, as only Delete forever is red. */}
           <Button
-            variant="destructiveSolid"
+            variant={leave ? "destructiveSolid" : "primary"}
             size="xs"
             onClick={onConfirm}
             loading={isRemoving}
