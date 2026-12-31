@@ -16,6 +16,9 @@ import { SelectionToolbarProvider } from "@/components/page-sections/drive/Selec
 import { Button } from "@/components/ui/button";
 import { FilterPillSelect } from "@/components/ui/filter-pill";
 import ConfirmationDialog from "@/app/components/ConfirmationDialog";
+import PointerMenu from "@/components/ui/context-menu/PointerMenu";
+import type { ActionItem } from "@/app/components/ui/alt-table/TableActionMenu";
+import { RotateCcw, Trash2 } from "lucide-react";
 import NameClashDialog from "@/components/page-sections/drive/move/NameClashDialog";
 import type { Clash, ClashAnswers } from "@/app/lib/drive-move/runMove";
 import { useWalletAuth } from "@/app/lib/wallet-auth-context";
@@ -53,6 +56,7 @@ import {
   activeTrashFilterCount,
   clashDestinationName,
   matchesTrashFilters,
+  restoreLabel,
   rowKey,
   trashViewState,
   visibleTrashRows,
@@ -99,6 +103,8 @@ export default function TrashView() {
   const [confirm, setConfirm] = useState<{ kind: "forever"; rows: TrashRow[] } | { kind: "empty" } | null>(null);
   const [clashes, setClashes] = useState<{ rows: TrashRow[]; request: { clashes: Clash[]; destinationName: string; noReplace: boolean } } | null>(null);
   const [busy, setBusy] = useState(false);
+  // A row's right-click menu: where it opened and the rows it acts on.
+  const [rowMenu, setRowMenu] = useState<{ x: number; y: number; rows: TrashRow[] } | null>(null);
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<TrashFilters>({});
   const filterCount = activeTrashFilterCount(filters);
@@ -397,6 +403,38 @@ export default function TrashView() {
   );
 
   const select = useCallback((picked: TrashRow[]) => setSelected(new Set(picked.map(rowKey))), []);
+
+  // Right-click acts on the selection when the row is in it, as in Finder;
+  // on any other row it picks that row first.
+  const openRowMenu = useCallback(
+    (row: TrashRow, at: { x: number; y: number }) => {
+      const key = rowKey(row);
+      const targets = selected.has(key) ? selectedRows : [row];
+      if (!selected.has(key)) setSelected(new Set([key]));
+      setRowMenu({ ...at, rows: targets });
+    },
+    [selected, selectedRows],
+  );
+  const rowMenuItems = useMemo((): ActionItem[] => {
+    const targets = rowMenu?.rows ?? [];
+    const cannotDelete = targets.some((r) => !r.canDeleteForever);
+    return [
+      {
+        icon: <RotateCcw className="size-4" />,
+        itemTitle: targets.length === 1 ? restoreLabel(targets[0]) : "Restore",
+        disabled: busy,
+        onItemClick: () => void restore(targets),
+      },
+      {
+        icon: <Trash2 className="size-4" />,
+        itemTitle: DELETE_FOREVER_BUTTON,
+        variant: "destructive",
+        disabled: busy || cannotDelete,
+        tooltip: cannotDelete ? NO_DELETE_REASON : undefined,
+        onItemClick: () => askDeleteForever(targets),
+      },
+    ];
+  }, [rowMenu, busy, restore, askDeleteForever]);
   const restoreOne = useCallback((row: TrashRow) => void restore([row]), [restore]);
   const askDeleteForeverOne = useCallback((row: TrashRow) => askDeleteForever([row]), [askDeleteForever]);
 
@@ -573,6 +611,7 @@ export default function TrashView() {
                     onToggle={toggle}
                     onRestore={restoreOne}
                     onDeleteForever={askDeleteForeverOne}
+                    onRowMenu={openRowMenu}
                   />
                 </div>
               )}
@@ -586,6 +625,16 @@ export default function TrashView() {
             />
           </SelectionToolbarProvider>
         </div>
+
+        {rowMenu && (
+          <PointerMenu
+            x={rowMenu.x}
+            y={rowMenu.y}
+            label={rowMenu.rows.length === 1 ? rowMenu.rows[0].name : itemCount(rowMenu.rows.length)}
+            items={rowMenuItems}
+            onClose={() => setRowMenu(null)}
+          />
+        )}
 
         <ConfirmationDialog
           open={confirm !== null}

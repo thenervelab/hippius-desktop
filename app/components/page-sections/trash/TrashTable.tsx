@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   createColumnHelper,
   getCoreRowModel,
@@ -78,6 +78,8 @@ export type TrashTableProps = {
   onToggle: (row: TrashRow) => void;
   onRestore: (row: TrashRow) => void;
   onDeleteForever: (row: TrashRow) => void;
+  /** A right-click on a row, at the pointer, in viewport coordinates. */
+  onRowMenu?: (row: TrashRow, at: { x: number; y: number }) => void;
 };
 
 /**
@@ -99,11 +101,15 @@ export function TrashTable({
   onToggle,
   onRestore,
   onDeleteForever,
+  onRowMenu,
 }: TrashTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   // Shift-click extends from the last row clicked without Shift, over the
   // rows in the order they are shown, as on Drive.
   const anchorRef = useRef<string | null>(null);
+  // The row the arrow keys are on.
+  const cursorRef = useRef<string | null>(null);
+  const areaRef = useRef<HTMLDivElement | null>(null);
   const showRail = rows.some((r) => r.isFolder);
 
   const latest = useLatestRef({ busy, expanded, showRail, retention, onToggleExpanded, onRestore, onDeleteForever });
@@ -188,6 +194,7 @@ export function TrashTable({
   const pick = useCallback(
     (e: React.MouseEvent, row: TrashRow) => {
       const key = rowKey(row);
+      cursorRef.current = key;
       if (e.shiftKey) {
         const shown = table.getRowModel().rows.map((r) => r.original);
         onSelect(rangeBetween(shown, rowKey, anchorRef.current ?? key, key));
@@ -200,8 +207,46 @@ export function TrashTable({
     [onSelect, onToggle, table],
   );
 
+  // Up and Down move the selection over the rows in the order they are
+  // shown, Shift extends it from the anchor, Home and End go to the ends, as
+  // in the Drive's lists. The row moved to takes focus and its ring.
+  const latestPick = useLatestRef({ busy, selected, onSelect, table });
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
+      const step = trashKeyStep(event.key);
+      if (step === 0) return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+      const { busy, selected, onSelect, table } = latestPick.current;
+      if (busy) return;
+      const shown = table.getRowModel().rows.map((r) => r.original);
+      if (shown.length === 0) return;
+      const order = shown.map(rowKey);
+      const from = [cursorRef.current, anchorRef.current].find((k) => k && selected.has(k)) ?? null;
+      const next = nextTrashKey(order, from, step);
+      if (!next) return;
+      event.preventDefault();
+      cursorRef.current = next;
+      if (event.shiftKey) {
+        onSelect(rangeBetween(shown, rowKey, anchorRef.current ?? next, next));
+        anchorRef.current ??= next;
+      } else {
+        anchorRef.current = next;
+        onSelect(shown.filter((r) => rowKey(r) === next));
+      }
+      const tr = areaRef.current?.querySelector<HTMLElement>(`tr[data-row-key="${CSS.escape(next)}"]`);
+      areaRef.current?.setAttribute("data-row-keys", "");
+      tr?.focus({ preventScroll: true });
+      tr?.scrollIntoView({ block: "nearest" });
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [latestPick]);
+
   return (
-    <TrashTableFrame label="Trash">
+    <TrashTableFrame label="Trash" areaRef={areaRef}>
       <thead>
         {table.getHeaderGroups().map((group) => (
           <tr key={group.id}>
@@ -237,6 +282,14 @@ export function TrashTable({
               <tr
                 aria-selected={isSelected}
                 data-testid="trash-row"
+                data-row-key={row.id}
+                tabIndex={-1}
+                onContextMenu={(e) => {
+                  if (!onRowMenu) return;
+                  e.preventDefault();
+                  cursorRef.current = row.id;
+                  onRowMenu(row.original, { x: e.clientX, y: e.clientY });
+                }}
                 // Keeps a Shift-click from selecting the rows' text.
                 onMouseDown={(e) => {
                   if (e.shiftKey) e.preventDefault();
@@ -270,9 +323,23 @@ export function TrashTable({
 }
 
 /** The files table's frame (its insets and column lines) with Trash's columns. */
-function TrashTableFrame({ children, label }: { children: React.ReactNode; label?: string }) {
+function TrashTableFrame({
+  children,
+  label,
+  areaRef,
+}: {
+  children: React.ReactNode;
+  label?: string;
+  areaRef?: React.Ref<HTMLDivElement>;
+}) {
   return (
-    <div data-files-table className="w-full pb-[5px] pl-[7px] pr-[9px] @container">
+    <div
+      ref={areaRef}
+      data-files-table
+      className="w-full pb-[5px] pl-[7px] pr-[9px] @container"
+      // The arrow keys' ring shows only while the keys are in use.
+      onPointerDown={(e) => e.currentTarget.removeAttribute("data-row-keys")}
+    >
       <table
         role={label ? "grid" : undefined}
         aria-multiselectable={label ? true : undefined}
@@ -473,4 +540,33 @@ export function StateCard({ title, note, icon = false, action }: { title: string
       {action}
     </div>
   );
+}
+
+/** How far a key moves the Trash selection: 0 for a key that does not. */
+export function trashKeyStep(key: string): number {
+  switch (key) {
+    case "ArrowDown":
+      return 1;
+    case "ArrowUp":
+      return -1;
+    case "Home":
+      return -Infinity;
+    case "End":
+      return Infinity;
+    default:
+      return 0;
+  }
+}
+
+/**
+ * Pure: the row a step lands on, from `from` over `order`. With no row to
+ * start from, Down and Home land on the first row and Up and End on the last.
+ */
+export function nextTrashKey(order: readonly string[], from: string | null, step: number): string | null {
+  if (order.length === 0 || step === 0) return null;
+  const at = from ? order.indexOf(from) : -1;
+  if (step === -Infinity) return order[0];
+  if (step === Infinity) return order[order.length - 1];
+  if (at < 0) return step > 0 ? order[0] : order[order.length - 1];
+  return order[Math.min(order.length - 1, Math.max(0, at + step))];
 }
