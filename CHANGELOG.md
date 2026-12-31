@@ -105,6 +105,7 @@ When you resolve a conflict in this file, check that no entry was dropped.
 
 ### Fixed
 
+- **Settings, Updates names the right version.** On a beta build the Release channel line said "Currently publishing" the latest stable version under a sentence about beta; it now says "The latest stable version is 0.7.0" on beta and "The latest beta is 0.7.1-beta.4" on stable. The update window also has a Later button, and its notes no longer sit under a second "Release notes" title.
 - **The bell works from the keyboard.** With the notifications open, the arrow keys move between notifications, Mark all as read, Clear all and View more, and Enter opens the one you are on. Screen readers also hear when syncing starts, finishes or fails.
 - **Your Account Balance is never shown higher than it is.** Balances are now cut down to the cent instead of rounded, so $9.999 shows as $9.99, the same figure Drive on the web shows.
 - **A recording link you already copied keeps working when the server is slow to finish it.** Once the whole recording is uploaded, Hippius Drive keeps trying to finish the link in the background, even after a restart, instead of turning it off. You are told only if it really can't be finished.

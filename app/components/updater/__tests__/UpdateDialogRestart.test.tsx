@@ -167,3 +167,34 @@ describe("UpdateDialog restarts by itself", () => {
     expect(screen.getByRole("button", { name: "Restart app" })).toBeTruthy();
   });
 });
+
+describe("UpdateDialog offering an update", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    checkForUpdate.mockResolvedValue(update);
+  });
+
+  afterEach(() => {
+    cleanup();
+    act(() => closeUpdateDialog());
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it("shows the notes under the version with no second title over them", async () => {
+    render(<UpdateDialog />);
+    act(() => openUpdateDialog());
+    await flush();
+    expect(screen.getByText("Faster links")).toBeTruthy();
+    expect(screen.queryByText("Release notes")).toBeNull();
+  });
+
+  it("offers Later, which closes the dialog without installing", async () => {
+    render(<UpdateDialog />);
+    act(() => openUpdateDialog());
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Later" }));
+    expect(updateStore.get(updateDialogOpenAtom)).toBe(false);
+    expect(installUpdate).not.toHaveBeenCalled();
+  });
+});

@@ -399,6 +399,12 @@ export default function UpdateDialog() {
 
   const footer = cta ? (
     <>
+      {/* A way to say not now that is a button, not only the corner X. */}
+      {status === "available" && (
+        <Button type="button" variant="secondary" size="xs" onClick={resetAndClose}>
+          Later
+        </Button>
+      )}
       {status === "waiting" && (
         <Button
           type="button"
@@ -470,11 +476,10 @@ export default function UpdateDialog() {
       )}
 
       {status === "available" && update?.notes && (
-        <div className="flex w-full flex-col gap-2">
-          <span className="text-body-03 text-drive-text">Release notes</span>
-          <div className="max-h-[220px] overflow-y-auto pr-1 text-body-03 text-drive-text-muted">
-            <BasicMarkdown text={update.notes} />
-          </div>
+        // No "Release notes" label over them: the notes carry their own
+        // headings ("What's new", "Fixes"), so a label read as a second title.
+        <div className="max-h-[220px] w-full overflow-y-auto pr-1 text-body-03 text-drive-text-muted">
+          <BasicMarkdown text={update.notes} />
         </div>
       )}
 
