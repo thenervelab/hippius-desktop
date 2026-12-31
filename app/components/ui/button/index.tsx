@@ -95,8 +95,13 @@ const ACCENT =
 /**
  * A filled button keeps a 2px gap between itself and its focus ring: a
  * ring flush against a blue fill is the same blue, so it would not show.
+ * The gap has to be painted: Tailwind draws the offset as a box-shadow
+ * over the ring, so a transparent offset lets the ring show through and
+ * the gap disappears. It takes the card colour, which filled buttons sit
+ * on (plan cards, dialogs, panels); on the page canvas the difference is
+ * a few shades of grey.
  */
-const FILLED_FOCUS_GAP = "focus-visible:ring-offset-2 focus-visible:ring-offset-transparent";
+const FILLED_FOCUS_GAP = "focus-visible:ring-offset-2 focus-visible:ring-offset-drive-surface";
 const DESTRUCTIVE_SOLID = `border-drive-danger-fill bg-drive-danger-fill text-drive-on-accent hover:brightness-[0.92] ${FILLED_FOCUS_GAP}`;
 
 /** Colours only: shared with `IconButton`, which brings its own sizes. */

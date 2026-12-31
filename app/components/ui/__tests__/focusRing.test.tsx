@@ -41,6 +41,9 @@ describe("focus rings in the shared controls", () => {
     const save = screen.getByRole("button", { name: "Save" });
     expect(save.className).toContain("focus-visible:ring-drive-accent");
     expect(save.className).toContain("focus-visible:ring-offset-2");
+    // A transparent offset shows the ring underneath, so there is no gap.
+    expect(save.className).toContain("focus-visible:ring-offset-drive-surface");
+    expect(save.className).not.toContain("ring-offset-transparent");
     expect(screen.getByRole("button", { name: "Cancel" }).className).not.toContain("ring-offset-2");
   });
 
