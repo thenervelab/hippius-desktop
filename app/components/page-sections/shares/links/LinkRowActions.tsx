@@ -20,6 +20,13 @@ import { insightsSheetAtom, shareInsightsEnabledAtom } from "@/app/lib/global-at
 import type { FolderShareSummary, ShareSummary, ShareTtl } from "@/app/lib/tauri/shares";
 import { VIEW_INSIGHTS_LABEL } from "@/components/page-sections/drive/useCaptureInsightsItem";
 import { RowMenuButton } from "@/components/page-sections/drive/files-table/rowCells";
+import PointerMenu from "@/components/ui/context-menu/PointerMenu";
+
+/**
+ * Where a right-click opened the row's menu, in viewport coordinates. Given,
+ * the row's menu opens there instead of drawing its three dots.
+ */
+export type RowMenuAt = { x: number; y: number; onClose: () => void };
 
 /** The expiries a live link can be given, as in the Share link dialog. */
 const EXPIRY_ACTIONS: ReadonlyArray<{ label: string; ttl: ShareTtl }> = [
@@ -48,18 +55,20 @@ export function ActiveActionsCell({
   onRevoke,
   onChangeExpiry,
   isBusy,
+  menuAt,
 }: {
   row: ShareSummary;
   onCopy: (url: string | null) => void;
   onRevoke: (token: string) => void;
   onChangeExpiry: (token: string, ttl: ShareTtl) => void;
   isBusy: boolean;
+  menuAt?: RowMenuAt;
 }) {
   // Insights for a file link, once the server has them.
   const insightsEnabled = useAtomValue(shareInsightsEnabledAtom);
   const openInsights = useSetAtom(insightsSheetAtom);
   if (isBusy) {
-    return (
+    return menuAt ? null : (
       <div className="flex justify-center items-center h-8">
         <Loader2 className="size-4 animate-spin text-drive-text-muted" aria-label="Working" />
       </div>
@@ -99,7 +108,7 @@ export function ActiveActionsCell({
       variant: "destructive",
     },
   ];
-  return <RowActionMenu name={row.filename} items={items} />;
+  return <RowActionMenu name={row.filename} items={items} menuAt={menuAt} />;
 }
 
 /**
@@ -119,8 +128,10 @@ export function FolderActionsCell({
   isBusy,
   canActByHash,
   onViewInsights,
+  menuAt,
 }: {
   row: FolderShareSummary;
+  menuAt?: RowMenuAt;
   /** Opens the folder link's Insights; absent on a server without them. */
   onViewInsights?: () => void;
   onCopy: (url: string | null) => void;
@@ -134,7 +145,7 @@ export function FolderActionsCell({
   canActByHash: boolean;
 }) {
   if (isBusy) {
-    return (
+    return menuAt ? null : (
       <div className="flex justify-center items-center h-8">
         <Loader2 className="size-4 animate-spin text-drive-text-muted" aria-label="Working" />
       </div>
@@ -195,11 +206,18 @@ export function FolderActionsCell({
       variant: "destructive",
     },
   ];
-  return <RowActionMenu name={row.displayName} items={items} />;
+  return <RowActionMenu name={row.displayName} items={items} menuAt={menuAt} />;
 }
 
-/** The row's three dots, shown as the files table shows them. `name` is the link's, for a screen reader. */
-export function RowActionMenu({ name, items }: { name: string; items: ActionItem[] }) {
+/**
+ * The row's three dots, shown as the files table shows them, or the same menu
+ * at the pointer after a right-click (`menuAt`). `name` is the link's, for a
+ * screen reader.
+ */
+export function RowActionMenu({ name, items, menuAt }: { name: string; items: ActionItem[]; menuAt?: RowMenuAt }) {
+  if (menuAt) {
+    return <PointerMenu x={menuAt.x} y={menuAt.y} label={name} items={items} onClose={menuAt.onClose} />;
+  }
   return (
     <div className="flex justify-center items-center">
       <TableActionMenu dropdownTitle="" items={items}>

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import type { ShareHistoryEntry } from "@/app/lib/tauri/shareHistory";
 import HistoryTable from "../HistoryTable";
@@ -26,5 +26,14 @@ describe("HistoryTable", () => {
     menu.focus();
     rerender(<HistoryTable rows={rows} onRemove={vi.fn()} />);
     expect(document.activeElement).toBe(menu);
+  });
+
+  it("opens Remove from history on a right-click, and removes the entry", async () => {
+    const onRemove = vi.fn();
+    render(<HistoryTable rows={rows} onRemove={onRemove} />);
+    fireEvent.contextMenu(screen.getByText("plan.pdf").closest("tr")!, { clientX: 100, clientY: 100 });
+    const menu = await screen.findByRole("menu", { name: "plan.pdf" });
+    fireEvent.click(within(menu).getByRole("menuitem", { name: "Remove from history" }));
+    expect(onRemove).toHaveBeenCalledWith("t1");
   });
 });
