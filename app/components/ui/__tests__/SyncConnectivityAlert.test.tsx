@@ -4,7 +4,7 @@
 // in other words.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 
@@ -13,6 +13,8 @@ import { DEFAULT_SYNC_ENGINE_HEALTH, syncEngineHealthAtom, type ConnectivityStat
 
 const online = vi.hoisted(() => ({ value: true }));
 vi.mock("@/lib/hooks/useIsOnline", () => ({ default: () => online.value, useIsOnline: () => online.value }));
+const logout = vi.hoisted(() => vi.fn(() => Promise.resolve()));
+vi.mock("@/lib/wallet-auth-context", () => ({ useWalletAuth: () => ({ logout }) }));
 
 function renderWith(status: ConnectivityStatusType) {
   const store = createStore();
@@ -26,6 +28,7 @@ function renderWith(status: ConnectivityStatusType) {
 
 beforeEach(() => {
   online.value = true;
+  logout.mockClear();
 });
 
 describe("showsSyncConnectivityAlert", () => {
@@ -53,17 +56,39 @@ describe("SyncConnectivityAlert", () => {
   it("draws nothing for an engine offline while the computer is offline", () => {
     online.value = false;
     renderWith("network_offline");
-    expect(screen.queryByText("You appear to be offline")).not.toBeInTheDocument();
+    expect(screen.queryByText("No connection to Hippius")).not.toBeInTheDocument();
   });
 
   it("draws its banner when only the engine is offline", () => {
     renderWith("network_offline");
-    expect(screen.getByText("You appear to be offline")).toBeInTheDocument();
+    expect(screen.getByText("No connection to Hippius")).toBeInTheDocument();
   });
 
   it("keeps the server banner while the computer is offline", () => {
     online.value = false;
     renderWith("server_unreachable");
-    expect(screen.getByText("Sync server unreachable")).toBeInTheDocument();
+    expect(screen.getByText("Can\u2019t reach Hippius")).toBeInTheDocument();
+  });
+
+  it("offers Sign in again on an expired session, which signs out to the sign-in screen", () => {
+    renderWith("auth_expired");
+    fireEvent.click(screen.getByRole("button", { name: "Sign in again" }));
+    expect(logout).toHaveBeenCalledWith("/login");
+  });
+
+  it("offers no button for a problem that mends by itself", () => {
+    for (const status of ["server_unreachable", "degraded"] as const) {
+      const { unmount } = renderWith(status);
+      expect(screen.queryByRole("button")).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it("never calls Hippius a sync server or says offline while the computer is online", () => {
+    for (const status of ["network_offline", "server_unreachable", "auth_expired", "degraded"] as const) {
+      const { container, unmount } = renderWith(status);
+      expect(container.textContent).not.toMatch(/sync server|appear to be offline/i);
+      unmount();
+    }
   });
 });

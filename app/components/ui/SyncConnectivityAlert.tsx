@@ -11,6 +11,8 @@ import {
 } from "@/app/lib/store/syncAtoms";
 import { hasConfiguredDrivesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import useIsOnline from "@/lib/hooks/useIsOnline";
+import { useWalletAuth } from "@/lib/wallet-auth-context";
+import { Button } from "@/components/ui/button";
 
 interface SyncConnectivityAlertProps {
   className?: string;
@@ -21,30 +23,33 @@ const STATUS_CONFIG: Record<
   Exclude<ConnectivityStatusType, "connected">,
   { tone: BannerTone; icon: LucideIcon; title: string; description: string }
 > = {
+  // Shown only while the computer itself reports a connection (the page's
+  // own offline banner covers a computer with none), so it must not say
+  // "you are offline".
   network_offline: {
     tone: "warning",
     icon: WifiOff,
-    title: "You appear to be offline",
+    title: "No connection to Hippius",
     description:
-      "Files won\u2019t sync until your connection is restored. Your local files are safe.",
+      "Files sync again once it is back. Your files on this computer are safe.",
   },
   server_unreachable: {
     tone: "warning",
     icon: ServerCrash,
-    title: "Sync server unreachable",
+    title: "Can\u2019t reach Hippius",
     description:
-      "Your files are safe on this computer and will sync when the server is back.",
+      "Your files are safe on this computer and sync again when Hippius is back.",
   },
   auth_expired: {
     tone: "danger",
     icon: ShieldAlert,
     title: "Session expired",
-    description: "Sign in again to go on syncing.",
+    description: "Sign in again to keep syncing.",
   },
   degraded: {
     tone: "warning",
     icon: Clock,
-    title: "Sync server responding slowly",
+    title: "Hippius is slow to respond",
     description: "Syncing may take longer than usual.",
   },
 };
@@ -86,8 +91,28 @@ export const SyncConnectivityAlert: React.FC<SyncConnectivityAlertProps> = ({
 
   const { tone, icon, title, description } = STATUS_CONFIG[health.status];
   return (
-    <Banner tone={tone} icon={icon} title={title} className={cn("mb-3.5", className)}>
+    <Banner
+      tone={tone}
+      icon={icon}
+      title={title}
+      className={cn("mb-3.5", className)}
+      actions={health.status === "auth_expired" ? <SignInAgainButton /> : undefined}
+    >
       {variant === "banner" ? description : null}
     </Banner>
   );
 };
+
+/**
+ * An expired session only mends with a new sign-in, so the banner offers it
+ * rather than asking the user to find Sign out and sign back in: the same
+ * step the expired-session toast's "Sign in again" takes.
+ */
+function SignInAgainButton() {
+  const { logout } = useWalletAuth();
+  return (
+    <Button variant="primary" size="xs" onClick={() => void logout("/login")}>
+      Sign in again
+    </Button>
+  );
+}

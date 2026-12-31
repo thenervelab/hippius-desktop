@@ -4,7 +4,7 @@ import "@testing-library/jest-dom";
 import { Provider, createStore } from "jotai";
 import { toast } from "sonner";
 
-import FailedFilesModal from "../FailedFilesModal";
+import FailedFilesModal, { failedFileDoneMessage, failedFileErrorTitle } from "../FailedFilesModal";
 import { failedFilesAtom, type FailedFileInfo } from "@/lib/store/syncAtoms";
 
 const invoke = vi.fn();
@@ -88,7 +88,31 @@ describe("FailedFilesModal", () => {
     renderModal([FILES[0]!]);
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith("Failed to retry file: The drive is not running."),
+      expect(toast.error).toHaveBeenCalledWith(`Couldn\u2019t retry ${FILES[0]!.fileName}`, {
+        description: "The drive is not running.",
+      }),
     );
+  });
+});
+
+describe("failed file messages", () => {
+  it("say what now happens to the file, with no engine words", () => {
+    const all = (["retry", "skip", "exclude"] as const).flatMap((a) => [
+      failedFileDoneMessage(a, 1),
+      failedFileDoneMessage(a, 3),
+      failedFileErrorTitle(a, "3 files"),
+    ]);
+    expect(all).toEqual([
+      "Trying again on the next sync",
+      "Trying 3 files again on the next sync",
+      "Couldn\u2019t retry 3 files",
+      "Skipped until Hippius restarts",
+      "Skipped 3 files until Hippius restarts",
+      "Couldn\u2019t skip 3 files",
+      "Left out of syncing",
+      "Left 3 files out of syncing",
+      "Couldn\u2019t exclude 3 files",
+    ]);
+    for (const line of all) expect(line).not.toMatch(/cycle|session|permanently|failed to/i);
   });
 });
