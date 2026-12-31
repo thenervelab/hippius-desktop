@@ -198,7 +198,7 @@ export async function openMainWindow() {
 
 /**
  * Send the main window to one of its pages (the ⋮ menu's Plan, Settings,
- * Help & Support). `TrayNavigationListener` routes it; the popover never
+ * Help). `TrayNavigationListener` routes it; the popover never
  * navigates. Top up is the same request but opens the console in the
  * browser from the main window, which has the opener permission this
  * popover is denied, so the main window is not brought forward for it.
