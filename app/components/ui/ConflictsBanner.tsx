@@ -4,6 +4,7 @@ import { useState, useCallback, useEffect } from "react";
 import { useAtomValue, useSetAtom } from "jotai";
 import { toast } from "sonner";
 import { pendingConflictsAtom } from "@/lib/store/syncAtoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import { useStagedChanges } from "@/lib/hooks/useStagedChanges";
 import StagedChangesDialog from "@/components/page-sections/drive/StagedChangesDialog";
 import {
@@ -32,6 +33,12 @@ export default function ConflictsBanner() {
   );
 }
 
+/** "2 file conflicts in “Work”", or "... found" while the drive's name is not known. */
+export function conflictBannerTitle(count: number, driveName?: string): string {
+  const files = `${count} file conflict${count !== 1 ? "s" : ""}`;
+  return driveName ? `${files} in \u201c${driveName}\u201d` : `${files} found`;
+}
+
 /**
  * A single drive's conflict banner. Every action (review, resolve, dismiss) is
  * scoped to `label` so it only touches this drive's review state.
@@ -52,6 +59,8 @@ function ConflictBannerRow({
   staged: StagedChanges;
 }) {
   const setPendingConflicts = useSetAtom(pendingConflictsAtom);
+  // Several drives can each have a banner, so each says which drive it is.
+  const driveName = useAtomValue(driveStatusesAtom).get(label)?.folderName;
   const [dialogOpen, setDialogOpen] = useState(false);
   // Resolutions live HERE, not in the dialog. The engine re-emits
   // `hcfs_conflicts_pending` (a fresh `staged` object) on every re-stage while
@@ -123,7 +132,7 @@ function ConflictBannerRow({
     <>
       <Banner
         tone="warning"
-        title={`${conflictCount} file conflict${conflictCount !== 1 ? "s" : ""} found`}
+        title={conflictBannerTitle(conflictCount, driveName)}
         actions={
           <Button variant="primary" size="xs" onClick={() => setDialogOpen(true)}>
             Review
@@ -144,6 +153,7 @@ function ConflictBannerRow({
         onResolutionsChange={setResolutions}
         onSync={handleSync}
         onCancel={() => setDialogOpen(false)}
+        driveName={driveName}
       />
     </>
   );

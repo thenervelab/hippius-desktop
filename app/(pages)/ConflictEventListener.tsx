@@ -1,11 +1,25 @@
 "use client";
 
 import { useEffect } from "react";
-import { useSetAtom } from "jotai";
+import { useSetAtom, useStore } from "jotai";
 import { toast } from "sonner";
 import { pendingConflictsAtom } from "@/lib/store/syncAtoms";
+import { driveStatusesAtom } from "@/app/lib/global-atoms/unpinAtoms";
 import type { StagedChanges } from "@/lib/types/syncTypes";
 import { registerTauriListeners } from "@/lib/utils/tauriListeners";
+
+/**
+ * What the review-timeout toast says. On a timeout the engine skips the
+ * conflicts (nothing is overwritten on either side), syncs the rest, then
+ * stages again and raises the conflicts anew, so the toast says exactly that
+ * and names the drive.
+ */
+export function reviewTimeoutToast(driveName: string | undefined): { title: string; description: string } {
+  return {
+    title: driveName ? `Conflicts in \u201c${driveName}\u201d left as they are` : "Conflicts left as they are",
+    description: "Nothing was overwritten. Hippius asks again on the next sync.",
+  };
+}
 
 /**
  * Invisible component that listens for conflict-related Tauri events and
@@ -21,6 +35,7 @@ import { registerTauriListeners } from "@/lib/utils/tauriListeners";
  */
 export default function ConflictEventListener() {
   const setPendingConflicts = useSetAtom(pendingConflictsAtom);
+  const store = useStore();
 
   useEffect(() => {
     const dropLabel = (label: string) =>
@@ -43,15 +58,15 @@ export default function ConflictEventListener() {
         dropLabel((event.payload as { label: string }).label);
       }],
       ["hcfs_review_mode_timeout", (event) => {
-        dropLabel((event.payload as { label: string }).label);
-        toast.warning("Review mode timed out — conflicts were skipped", {
-          duration: 6000,
-        });
+        const { label } = event.payload as { label: string };
+        dropLabel(label);
+        const { title, description } = reviewTimeoutToast(store.get(driveStatusesAtom).get(label)?.folderName);
+        toast.warning(title, { description, duration: 8000 });
       }],
     ]);
 
     return cleanup;
-  }, [setPendingConflicts]);
+  }, [setPendingConflicts, store]);
 
   return null;
 }

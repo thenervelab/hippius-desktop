@@ -19,6 +19,7 @@ import { Provider, createStore } from "jotai";
 
 import ConflictsBanner from "../ConflictsBanner";
 import { pendingConflictsAtom } from "@/app/lib/store/syncAtoms";
+import { driveStatusesAtom, type DriveEntry } from "@/app/lib/global-atoms/unpinAtoms";
 import type { StagedChanges } from "@/app/lib/types/syncTypes";
 
 // vi.hoisted so the mock objects exist when the (hoisted) vi.mock factories
@@ -47,13 +48,26 @@ const staged: StagedChanges = {
       has_local: true,
       has_remote: true,
     },
+    {
+      file_id: "cafef00d",
+      path: "notes/plan.txt",
+      conflict_type: "modify_delete",
+      has_local: true,
+      has_remote: false,
+    },
   ],
   unchanged_count: 0,
 };
 
-function renderBanner() {
+function renderBanner({ driveName }: { driveName?: string } = {}) {
   const store = createStore();
   store.set(pendingConflictsAtom, new Map([["Desktop", staged]]));
+  if (driveName) {
+    store.set(
+      driveStatusesAtom,
+      new Map([["Desktop", { folderName: driveName, path: "/Users/sam/Desktop", status: { kind: "active" } } as DriveEntry]]),
+    );
+  }
   render(
     <Provider store={store}>
       <ConflictsBanner />
@@ -67,7 +81,7 @@ async function openReview() {
   await screen.findByText("Review changes");
 }
 
-/** Open the dialog, resolve the conflict via "Apply to all", press Sync now. */
+/** Open the dialog, resolve the conflicts via "Apply to all", press Sync now. */
 async function reviewAndSync() {
   await openReview();
   // Bulk-resolve — the per-row Radix select is awkward in jsdom, and the
@@ -95,16 +109,16 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     invokeMock.mockResolvedValue(undefined);
     renderBanner();
 
-    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 file conflicts found/i)).toBeInTheDocument();
     await reviewAndSync();
 
     await waitFor(() =>
-      expect(screen.queryByText(/1 file conflict found/i)).not.toBeInTheDocument()
+      expect(screen.queryByText(/2 file conflicts found/i)).not.toBeInTheDocument()
     );
     expect(screen.queryByText("Review changes")).not.toBeInTheDocument();
     expect(invokeMock).toHaveBeenCalledWith("sync_with_conflict_resolutions", {
       label: "Desktop",
-      resolutions: { deadbeef: "keep_both" },
+      resolutions: { deadbeef: "keep_both", cafef00d: "keep_both" },
     });
     expect(toastMock.error).not.toHaveBeenCalled();
     expect(toastMock.warning).not.toHaveBeenCalled();
@@ -123,7 +137,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
 
     await waitFor(() => expect(toastMock.warning).toHaveBeenCalled());
     // The reviewed sync never started, so the drive still needs resolving.
-    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 file conflicts found/i)).toBeInTheDocument();
     expect(toastMock.error).not.toHaveBeenCalled();
   });
 
@@ -153,7 +167,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     });
     expect(invokeMock).toHaveBeenLastCalledWith("sync_with_conflict_resolutions", {
       label: "Desktop",
-      resolutions: { deadbeef: "keep_both" },
+      resolutions: { deadbeef: "keep_both", cafef00d: "keep_both" },
     });
   });
 
@@ -172,7 +186,7 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
     // The banner survives so the user can retry. (On a genuine engine failure
     // the row is also later unmounted by the `hcfs_sync_error` event via
     // ConflictEventListener, which is out of scope for this render.)
-    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 file conflicts found/i)).toBeInTheDocument();
   });
 
   it("closes the dialog on submit and hands progress to the sync widget", async () => {
@@ -185,6 +199,11 @@ describe("ConflictsBanner reviewed-sync outcomes", () => {
 
     expect(screen.queryByText("Review changes")).not.toBeInTheDocument();
     // Still unresolved as far as the app knows, so the banner stays put.
-    expect(screen.getByText(/1 file conflict found/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 file conflicts found/i)).toBeInTheDocument();
+  });
+
+  it("names the drive the conflicts are in", () => {
+    renderBanner({ driveName: "Work" });
+    expect(screen.getByText("2 file conflicts in \u201cWork\u201d")).toBeInTheDocument();
   });
 });
