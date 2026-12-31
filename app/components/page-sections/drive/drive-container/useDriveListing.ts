@@ -578,6 +578,7 @@ export function useDriveListing({
     loadError,
     retryLoad,
     searchTerm,
+    clearSearchAndFilters,
     filterState,
     searchTermTooShort,
     showExcludedFilter,

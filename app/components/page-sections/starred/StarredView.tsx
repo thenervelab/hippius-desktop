@@ -162,6 +162,7 @@ function StarredList() {
         filteredData={rows}
         displayedData={rows}
         searchTerm={query}
+        onClearSearch={() => setQuery("")}
         activeFilters={[]}
         viewMode={viewMode}
         hasMore={false}

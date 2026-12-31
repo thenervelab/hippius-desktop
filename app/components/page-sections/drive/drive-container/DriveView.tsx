@@ -82,6 +82,7 @@ export default function DriveView({
     visibleData,
     searchTerm,
     searchTermTooShort,
+    clearSearchAndFilters,
     loadError,
     retryLoad,
     filterState,
@@ -156,6 +157,7 @@ export default function DriveView({
       displayedData={browsePageRows ?? visibleData}
       searchTerm={searchTerm}
       searchTermTooShort={searchTermTooShort}
+      onClearSearch={clearSearchAndFilters}
       loadError={loadError}
       onRetryLoad={loadError ? retryLoad : undefined}
       activeFilters={activeFilters}

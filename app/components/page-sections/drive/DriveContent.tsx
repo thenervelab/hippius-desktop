@@ -68,6 +68,8 @@ interface DriveContentProps {
   /** The typed term is too short for the server-side search that backs this
    *  view, so the empty list means "not searched", not "no matches". */
   searchTermTooShort?: boolean;
+  /** Clears the search and the filters, from the "Nothing matches" state. */
+  onClearSearch?: () => void;
   /** The open folder, or the search in it, could not be read: an empty list
    *  then means "not known", and says so. */
   loadError?: unknown;
@@ -115,6 +117,7 @@ const DriveContent: FC<DriveContentProps> = ({
   isStorageFull = false,
   isRemoteView = false,
   searchTermTooShort = false,
+  onClearSearch,
   loadError,
   onRetryLoad,
   onSyncPathConfigured,
@@ -336,6 +339,7 @@ const DriveContent: FC<DriveContentProps> = ({
           searchTerm={hasSearchTerm ? searchTerm : undefined}
           hasActiveFilters={hasActiveFilters}
           searchTermTooShort={searchTermTooShort}
+          onClear={onClearSearch}
         />
       );
     }
