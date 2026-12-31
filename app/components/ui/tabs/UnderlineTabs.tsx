@@ -124,7 +124,7 @@ function UnderlineTabs<K extends string>({
               onClick={() => select(tab.key, false)}
               className={cn(
                 "group relative flex h-10 shrink-0 items-center gap-1.5 rounded-[4px] px-1 font-geist text-[13px] outline-none transition-colors",
-                "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent/60",
+                "focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-drive-accent",
                 // The underline, drawn over the row's rule.
                 "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full",
                 on
