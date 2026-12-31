@@ -8,15 +8,21 @@ import { cn } from "@/lib/utils";
 import DrivePlanCard, { type DrivePlanAction, type DrivePlanCardProps } from "./DrivePlanCard";
 
 /**
- * The grid's columns for so many plans. Five plans fill a row of five or
- * split three and two; auto-fit would leave the last one alone on a second
- * row at a laptop's width. The loading cards use it too, so the page does
- * not jump from one grid to another when the plans arrive.
+ * The grid's columns for so many plans, so no plan is ever left alone on a
+ * row: five fill a row of five or split three and two, four fill a row of
+ * four or split two and two. auto-fit would leave the last one alone at a
+ * laptop's width or in a narrow window.
+ *
+ * Keyed on the content area's width (the page's `@container`), not the
+ * window's: the same window is 263px narrower with the full sidebar open
+ * than with the rail. The loading cards use it too, so the page does not
+ * jump from one grid to another when the plans arrive.
  */
 export function plansGridColumns(count: number): string {
-  return count === 5
-    ? "grid-cols-1 sm:grid-cols-2 [@media(min-width:1100px)]:grid-cols-3 [@media(min-width:1400px)]:grid-cols-5"
-    : "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]";
+  // Two columns would leave the fifth alone, so five go from one to three.
+  if (count === 5) return "grid-cols-1 @xl:grid-cols-3 @6xl:grid-cols-5";
+  if (count === 4) return "grid-cols-1 @lg:grid-cols-2 @4xl:grid-cols-4";
+  return "[grid-template-columns:repeat(auto-fit,minmax(200px,1fr))]";
 }
 
 /**

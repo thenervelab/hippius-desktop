@@ -48,6 +48,16 @@ describe("redesign classes that must reach the stylesheet", () => {
     expect(css).toMatch(/@media\s*\(min-width:\s*1180px\)\s*\{[^}]*display:\s*block/);
   });
 
+  // The plan cards' columns are container queries on the page's scroll
+  // area: a plugin class that did not compile would leave one column.
+  it("lays the plan cards out by the content area's width", async () => {
+    const css = await compile("components/page-sections/drive-plans/DrivePlansGrid.tsx");
+    expect(css).toMatch(/@container\s*\(min-width:\s*32rem\)\s*\{[^}]*grid-template-columns:\s*repeat\(2,/);
+    expect(css).toMatch(/@container\s*\(min-width:\s*36rem\)\s*\{[^}]*grid-template-columns:\s*repeat\(3,/);
+    expect(css).toMatch(/@container\s*\(min-width:\s*56rem\)\s*\{[^}]*grid-template-columns:\s*repeat\(4,/);
+    expect(css).toMatch(/@container\s*\(min-width:\s*72rem\)\s*\{[^}]*grid-template-columns:\s*repeat\(5,/);
+  });
+
   it("dims the page behind a sheet, in both themes", async () => {
     const css = await compile("components/ui/Sheet.tsx");
     expect(css).toMatch(/background-color:\s*rgb\(0 0 0 \/ 0\.2\)/);

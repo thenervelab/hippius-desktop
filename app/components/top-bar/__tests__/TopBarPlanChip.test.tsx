@@ -63,6 +63,24 @@ describe("TopBarPlanChip", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
+  it("keeps the design's width only while it holds a button, and fits the name otherwise", () => {
+    query.data = overviewFixture({ planAction: "upgrade" });
+    const { unmount } = render(<TopBarPlanChip />);
+    expect(chip().className).toContain("min-w-[235px]");
+    unmount();
+
+    // A wide pill with nothing on its right reads as an empty field.
+    query.data = overviewFixture();
+    const healthy = render(<TopBarPlanChip />);
+    expect(chip().className).not.toContain("min-w-");
+    healthy.unmount();
+
+    nav.pathname = "/billing";
+    query.data = overviewFixture({ planAction: "upgrade" });
+    render(<TopBarPlanChip />);
+    expect(chip().className).not.toContain("min-w-");
+  });
+
   it("says there is no plan when there is none, and nothing when it could not be read", () => {
     query.data = overviewFixture({ source: "none", plan: null });
     const { unmount } = render(<TopBarPlanChip />);

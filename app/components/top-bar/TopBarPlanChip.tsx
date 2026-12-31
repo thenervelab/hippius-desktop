@@ -10,6 +10,7 @@ import {
   getPlanHeading,
   getPlanView,
 } from "@/components/page-sections/home/storage-overview/storageOverviewState";
+import { cn } from "@/lib/utils";
 import { nextSkeletonState } from "@/lib/utils/skeletonGate";
 
 /**
@@ -42,7 +43,13 @@ const TopBarPlanChip: React.FC = () => {
 
   return (
     <div
-      className="flex h-9 min-w-[235px] shrink-0 items-center gap-3 rounded-lg border border-drive-method bg-grey-light-600 py-px pl-[9px] pr-px dark:border-drive-border dark:bg-drive-muted"
+      className={cn(
+        "flex h-9 shrink-0 items-center gap-3 rounded-lg border border-drive-method bg-grey-light-600 py-px pl-[9px] dark:border-drive-border dark:bg-drive-muted",
+        // The design's width holds the name and its button. With no button
+        // the chip fits the name: a wide pill with nothing on its right
+        // reads as an empty field.
+        action ? "min-w-[235px] pr-px" : "pr-[9px]",
+      )}
       data-testid="topbar-plan-chip"
     >
       <span className="flex items-center gap-1">
